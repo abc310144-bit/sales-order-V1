@@ -1730,9 +1730,24 @@
     .ship-merge-filter input { flex: 1; min-width: 0; }
     .ship-merge-pager { justify-content: flex-end; }
     .ship-merge-selected { margin: 12px 0 0; overflow-wrap: anywhere; }
-    .ship-source-row > td { background: #edf5ff; }
-    .ship-source-summary { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+    .ship-source-row > td, .ship-source-fixed { background: #edf5ff; }
+    .ship-source-row > td { padding: 0; }
+    .ship-source-summary { display: flex; align-items: center; gap: 12px; }
+    .ship-source-fixed {
+      position: sticky;
+      left: 0;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      flex-shrink: 0;
+      gap: 12px;
+      padding: 10px 12px;
+      white-space: nowrap;
+    }
     .ship-source-summary .btn { min-height: 28px; padding: 3px 10px; }
+    .ship-source-summary [data-ship-source-delete] { margin-left: auto; margin-right: 12px; }
+    .ship-source-toggle .acc-arrow { display: block; width: 12px; height: 12px; }
+    .ship-source-toggle[aria-expanded="false"] .acc-arrow { transform: rotate(-90deg); }
     #page-ship-create.is-readonly #poShipCreateConfirm,
     #page-ship-create.is-readonly .po-ship-fee-table td.ops,
     #page-ship-create.is-readonly .ship-items-table thead th.ops,
@@ -19182,14 +19197,17 @@
         ? (row) => shipViewGoodsRowHtml(row, showAcceptQty)
         : (row) => legacyGoodsRowHtml(row, "po-ship-expiry");
       body.innerHTML = sourceNos.length > 1 ? sourceNos.map((no) => {
-        const order = salesOrders.find((item) => item.orderNo === no);
         const expanded = !collapsedShipmentOrders.has(no);
+        const toggleLabel = expanded ? "收合商品" : "展開商品";
         const goods = poShipGoods.filter((row) => row.sourceOrderNo === no);
         return `<tr class="ship-source-row"><td colspan="${showAcceptQty ? 9 : 8}"><div class="ship-source-summary">
-          <button type="button" class="btn" data-ship-source-toggle="${escapeHtml(no)}" aria-expanded="${expanded}">${expanded ? "收合" : "展開"}商品</button>
-          <span>客戶訂單編號 <strong>${escapeHtml(no)}</strong></span>
-          <span>客戶訂單單號 ${escapeHtml(order?.poDocNo || "—")}</span>
-          <span>預計出貨總數 <strong data-ship-source-total="${escapeHtml(no)}"></strong></span>
+          <div class="ship-source-fixed">
+            <span>客戶訂單編號 <strong>${escapeHtml(no)}</strong></span>
+            <span>預計出貨總數 <strong data-ship-source-total="${escapeHtml(no)}"></strong></span>
+            <button type="button" class="btn ship-source-toggle" data-ship-source-toggle="${escapeHtml(no)}" aria-expanded="${expanded}" aria-label="${toggleLabel}" title="${toggleLabel}">
+              <svg class="acc-arrow" viewBox="0 0 12 12" aria-hidden="true"><path fill="currentColor" d="M2.5 4.5 6 8l3.5-3.5"/></svg>
+            </button>
+          </div>
           ${isView ? "" : `<button type="button" class="btn" data-ship-source-delete="${escapeHtml(no)}">移除此訂單</button>`}
         </div></td></tr>${expanded ? goods.map(itemHtml).join("") : ""}`;
       }).join("") : poShipGoods.map(itemHtml).join("");
