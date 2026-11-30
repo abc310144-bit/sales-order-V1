@@ -8987,6 +8987,11 @@
         renderSalesTable(getSalesFiltered());
         renderShippingTable();
         refreshAcceptancePages();
+        if (viewedShipment && document.getElementById("page-ship-create").classList.contains("active")) {
+          // Keep a shipment already open in another tab on the latest export data.
+          viewedShipment = shipByOrderId(viewedShipment.orderId);
+          syncShipmentExportActions();
+        }
         if (currentEditOrderNo && currentEditOrderNo !== "__new__") {
           const order = salesOrders.find((item) => item.orderNo === currentEditOrderNo);
           if (order && document.getElementById("page-order-edit").classList.contains("active") && !poRevisionDirty()) {
@@ -13131,11 +13136,15 @@
     }
 
     function overseasShipmentExportLines(order, ship) {
-      const actual = shipmentHasActuals(ship);
-      const allocated = actual ? shipmentActualAllocations(ship) : null;
+      const items = ship.items || [];
+      const hasActuals = shipmentHasActuals(ship);
+      const allocated = hasActuals ? shipmentActualAllocations(ship) : null;
+      const actualQuantities = hasActuals ? items.map((item) => shipmentActualQuantity(ship, item, allocated)) : [];
+      // An all-zero result on this shipment still uses the planned document lines.
+      const useActuals = actualQuantities.some((qty) => qty > 0);
       const lines = [];
-      for (const item of ship.items || []) {
-        const qty = actual ? shipmentActualQuantity(ship, item, allocated) : Number(item.qty) || 0;
+      for (const [index, item] of items.entries()) {
+        const qty = useActuals ? actualQuantities[index] : Number(item.qty) || 0;
         if (qty <= 0) continue;
         const sourceOrder = (item.sourceOrderNo && salesOrders.find((row) => row.orderNo === item.sourceOrderNo)) || order;
         const source = shipmentSourceItem(sourceOrder, item);
@@ -19823,10 +19832,7 @@
     }
 
     function canExportShipmentDocuments(ship) {
-      if (ship.status === "訂單取消") return false;
-      if (!shipmentHasActuals(ship)) return true;
-      const allocated = shipmentActualAllocations(ship);
-      return (ship.items || []).some((item) => shipmentActualQuantity(ship, item, allocated) !== (Number(item.qty) || 0));
+      return !["訂單取消", "已取消", "已作廢"].includes(ship.status);
     }
 
     function shipmentDocumentsFingerprint(order, ship, lines) {
@@ -19854,7 +19860,7 @@
       const canExport = !!order && canExportShipmentDocuments(ship);
       exportButton.classList.toggle("hidden", !order);
       exportButton.disabled = !canExport;
-      exportButton.title = order && !canExport && shipmentHasActuals(ship) ? "實出與預計出貨數量相同" : "";
+      exportButton.title = order && !canExport ? "已取消或已作廢的出貨單不可匯出" : "";
       const canSubmit = !!order && canSubmitOverseasShipment(ship);
       submitButton.classList.toggle("hidden", !canSubmit);
       submitButton.disabled = !canSubmit || !shipmentDocumentsReady(order, ship);
