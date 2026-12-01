@@ -1564,6 +1564,15 @@
     .bill-preview.hidden { display: none; }
     .bill-preview { margin-top: 28px; }
     .bill-preview .ship-settings-col-title { margin-bottom: 12px; }
+    .bill-preview-totals {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0 36px;
+    }
+    #monthlyBillDetailBody input[type="number"] {
+      width: 112px;
+      text-align: right;
+    }
     .po-pane {
       min-height: 240px;
       min-width: 0;
@@ -2737,7 +2746,9 @@
       padding: 16px 16px 12px;
       margin-bottom: 16px;
     }
-    #channelBillDraftFilter { max-width: 1080px; overflow: visible; border: none; padding: 0; }
+    #channelBillDraftFilter,
+    #channelBillReturnFilter { max-width: 1080px; overflow: visible; border: none; padding: 0; }
+    #channelBillReturnSection { margin-top: 20px; }
     .bill-filter-note {
       margin: 0 0 12px;
       color: var(--text-2);
@@ -2832,6 +2843,17 @@
       line-height: 1.2;
       color: var(--primary);
     }
+    [data-amount-sign="positive"],
+    .form-ctrl input[data-amount-sign="positive"],
+    .bill-quantity-shipment { color: #096dd9; }
+    [data-amount-sign="negative"],
+    .form-ctrl input[data-amount-sign="negative"],
+    .bill-quantity-return { color: #cf1322; }
+    [data-amount-sign="neutral"],
+    .form-ctrl input[data-amount-sign="neutral"] { color: var(--text); }
+    .bill-quantity-breakdown { display: flex; flex-wrap: wrap; gap: 4px 24px; }
+    .bill-quantity-breakdown > span { white-space: nowrap; }
+    .bill-quantity-unit { font-size: 0.55em; }
     .bill-total-currency {
       font-size: 16px;
       white-space: nowrap;
@@ -2865,9 +2887,9 @@
     .monthly-bill-summary { display: flex; align-items: center; flex-wrap: wrap; gap: 24px; }
     .monthly-bill-lines-meta strong {
       margin-left: 8px;
-      color: var(--text);
       font-size: 16px;
     }
+    #monthlyBillDetailQty { color: var(--text); }
     .acc-file-ops a { margin-right: 12px; }
     .acc-diff-list {
       margin: 0 0 16px;
@@ -3527,12 +3549,14 @@
               <button type="button" class="btn btn-primary hidden" id="channelBillExportDeclBtn">上傳出口報單</button>
               <button type="button" class="btn hidden" id="channelBillExportDeclViewBtn">檢視出口報單</button>
               <button type="button" class="btn hidden" id="channelBillExportDeclDeleteBtn">刪除出口報單</button>
+              <button type="button" class="btn" id="channelBillExportSelected" disabled>匯出已選數據</button>
               <button type="button" class="btn btn-primary" id="channelSettleImportBtn">匯入結算品項</button>
             </div>
           </div>
           <nav class="po-wizard" id="channelBillWizard" aria-label="建立步驟"></nav>
           <div class="settle-summary" id="channelSettleDetailSummary"></div>
           <div id="channelBillCreateFrame">
+          <h3 id="channelBillShipTitle" class="ship-settings-col-title">出貨單</h3>
           <section class="filter" id="channelBillDraftFilter">
             <p class="bill-filter-note hidden" id="channelBillFilterNote">進頁就列出此通路全部可結出貨單。套用後縮小範圍；清除篩選回到全部。已勾選的品項留在表格最上方。</p>
             <div class="filter-grid">
@@ -3561,14 +3585,6 @@
               <div class="field" id="channelBillSkuField">
                 <label>SKU</label>
                 <input id="channelBillDraftSku" type="text" placeholder="支援模糊查詢" />
-              </div>
-              <div class="field hidden" id="channelBillOrderDateField">
-                <label>客戶訂單編號建立時間</label>
-                <div class="range">
-                  <input id="channelBillDraftOrderFrom" type="date" />
-                  <span class="sep">→</span>
-                  <input id="channelBillDraftOrderTo" type="date" />
-                </div>
               </div>
               <div class="field hidden" id="channelBillShippedDateField">
                 <label>實際出貨時間</label>
@@ -3607,6 +3623,56 @@
               <tbody id="channelSettleDetailBody"></tbody>
             </table>
           </div>
+          <section class="hidden" id="channelBillReturnSection">
+            <h3 class="ship-settings-col-title">退貨單</h3>
+            <form class="filter" id="channelBillReturnFilter">
+              <div class="filter-grid">
+                <div class="field">
+                  <label for="channelBillReturnOrderPick">客戶訂單編號</label>
+                  <div class="bill-multi">
+                    <button type="button" class="bill-multi-btn" id="channelBillReturnOrderPick" data-bill-multi-btn="returnOrder">請選擇</button>
+                    <div class="bill-multi-panel hidden" data-bill-multi-panel="returnOrder">
+                      <input type="text" data-bill-multi-q="returnOrder" aria-label="搜尋客戶訂單編號" placeholder="模糊搜尋" autocomplete="off" />
+                      <div class="bill-multi-list" data-bill-multi-list="returnOrder"></div>
+                    </div>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="channelBillReturnNoPick">退貨單編號</label>
+                  <div class="bill-multi">
+                    <button type="button" class="bill-multi-btn" id="channelBillReturnNoPick" data-bill-multi-btn="returnNo">請選擇</button>
+                    <div class="bill-multi-panel hidden" data-bill-multi-panel="returnNo">
+                      <input type="text" data-bill-multi-q="returnNo" aria-label="搜尋退貨單編號" placeholder="模糊搜尋" autocomplete="off" />
+                      <div class="bill-multi-list" data-bill-multi-list="returnNo"></div>
+                    </div>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="channelBillReturnSku">SKU</label>
+                  <input id="channelBillReturnSku" type="text" placeholder="支援模糊查詢" />
+                </div>
+                <div class="field">
+                  <label for="channelBillReturnFrom">實際入庫時間</label>
+                  <div class="range">
+                    <input id="channelBillReturnFrom" type="date" />
+                    <span class="sep">→</span>
+                    <input id="channelBillReturnTo" type="date" aria-label="實際入庫時間迄日" />
+                  </div>
+                </div>
+              </div>
+              <div class="filter-actions">
+                <button class="btn" type="button" id="channelBillReturnClear">清除篩選條件</button>
+                <button class="btn btn-primary" type="submit">套用</button>
+              </div>
+            </form>
+            <div class="table-meta">總共 <span id="channelBillReturnTotal">0</span> 筆</div>
+            <div class="table-wrap">
+              <table class="settle-table is-grouped" id="channelBillReturnTable">
+                <thead id="channelBillReturnHead"></thead>
+                <tbody id="channelBillReturnBody"></tbody>
+              </table>
+            </div>
+          </section>
           <div class="bill-confirm-bar hidden" id="channelBillConfirmBar">
             <button type="button" class="btn btn-primary" id="channelBillConfirmPreview">確定</button>
           </div>
@@ -3619,11 +3685,12 @@
               <table class="settle-table">
                 <thead>
                   <tr>
+                    <th>來源類型</th>
                     <th>客戶訂單編號</th>
-                    <th>出貨單編號</th>
+                    <th>出貨／退貨單編號</th>
                     <th>SKU</th>
                     <th>商品名稱</th>
-                    <th class="num">實際驗收數量</th>
+                    <th class="num">實際驗收／退貨數量</th>
                     <th class="num">本次結算數量</th>
                     <th class="num">本次結算金額</th>
                     <th class="num">剩餘可結數量</th>
@@ -3643,6 +3710,13 @@
           </div>
         </div>
 
+        <div class="page" id="page-return-detail">
+          <div class="acc-page-head">
+            <h2 class="form-title">退貨單檢視</h2>
+          </div>
+          <div id="returnDetailContent"></div>
+        </div>
+
         <div class="page" id="page-monthly-bill">
           <div class="sales-toolbar">
             <button type="button" class="accordion-btn" id="monthlyBillAccordionBtn" aria-expanded="true">
@@ -3653,10 +3727,11 @@
           <div class="demo-hint">
             <strong>DEMO 提示｜財務結算</strong><br />
             只列出已送出結算的結帳單：待結算、已結算、財務駁回。草稿與已作廢不進這裡，結帳單建立作廢也不會把狀態寫進財務結算。<br />
-            <strong>月結</strong>通路於出貨時逐張出貨單開票。列表的發票號碼與日期顯示「-」，請從「檢視」的結算品項查看對應出貨單及發票。<br />
-            通路設定為財務開票時，財務可依結帳單狀態處理回壓／開立發票或刪除發票。非月結「確認結算」按鈕停用。<br />
+            <strong>月結</strong>通路於出貨時逐張出貨單開票，請在「檢視」的結算品項查看。<strong>非月結</strong>通路可在列表查看整張結帳單的單據號碼與日期。<br />
+            財務可修改待結算明細，依總結算金額回壓發票、折讓單或確認結算。<br />
             駁回須填原因（最多 20 字），狀態改財務駁回，數量加回。跨境 <strong>20260818082</strong> 可看出口報單。線上 <strong>20260810029</strong> 可檢視該結帳單自己的發票資料。<br />
             月結示範 <strong>20261125004</strong>（寶雅）包含兩張出貨單，可於「檢視」核對各列的出貨單單號、發票號碼及發票日期。
+            財務開票示範 <strong>20261127005</strong>（晨曦公司）可測試正數回壓發票。
           </div>
           <section class="filter" id="monthlyBillFilterPanel">
             <div class="filter-grid">
@@ -3677,8 +3752,17 @@
                 </select>
               </div>
               <div class="field">
-                <label>發票日期</label>
-                <input id="monthlyBillFilterInvoiceDate" type="date" />
+                <label for="monthlyBillFilterDocumentType">單據類型</label>
+                <select id="monthlyBillFilterDocumentType">
+                  <option value="">請選擇</option>
+                  <option value="發票">發票</option>
+                  <option value="折讓單">折讓單</option>
+                  <option value="無單據">無單據</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="monthlyBillFilterDocumentDate">單據日期</label>
+                <input id="monthlyBillFilterDocumentDate" type="date" />
               </div>
               <div class="field">
                 <label>建立人</label>
@@ -3726,8 +3810,9 @@
                   <th>類型</th>
                   <th>通路名稱</th>
                   <th>結算月份</th>
-                  <th>發票號碼</th>
-                  <th>發票日期</th>
+                  <th>單據類型</th>
+                  <th>單據號碼</th>
+                  <th>單據日期</th>
                   <th class="num">總結算金額</th>
                   <th>建立人</th>
                   <th>建立時間</th>
@@ -3827,7 +3912,7 @@
             <div class="table-meta monthly-bill-lines-meta">
               <div class="monthly-bill-summary">
                 <span>總結算金額<strong id="monthlyBillDetailAmount">0</strong></span>
-                <span>總數量<strong id="monthlyBillDetailQty">0</strong></span>
+                <span>總結算數量<strong id="monthlyBillDetailQty">0</strong></span>
               </div>
               <span>總共 <span id="monthlyBillDetailTotal">0</span> 筆</span>
             </div>
@@ -4991,10 +5076,10 @@
           </div>
         </div>
         <div class="form-row">
-          <label for="exportDeclFileInput" class="required">出口報單</label>
+          <label for="exportDeclFileInput">出口報單</label>
           <div class="form-ctrl">
             <input type="file" id="exportDeclFileInput" accept=".pdf,image/png,image/jpeg,image/jpg,image/webp,image/gif,application/pdf" />
-            <div class="acc-sub">PDF 或圖片，檔案小於 2 MB；一張單至多一份。</div>
+            <div class="acc-sub">選填。PDF 或圖片，檔案小於 2 MB；一張單至多一份。</div>
             <div class="acc-sub" id="channelBillExportDeclCurrent"></div>
           </div>
         </div>
@@ -5634,7 +5719,7 @@
           </div>
           <div class="form-row">
             <label class="required">發票金額</label>
-            <div class="form-ctrl"><input type="number" id="settleInvoiceAmount" min="1" step="1" /></div>
+            <div class="form-ctrl"><span class="hidden" id="settleAllowanceMinus" aria-hidden="true">−</span> <input type="number" id="settleInvoiceAmount" min="1" step="1" /></div>
           </div>
         </div>
       </div>
@@ -6063,6 +6148,8 @@
         document.title = "供應商品列表 - UrMart";
       } else if (page === "channel-settle" || page === "channel-settle-detail") {
         document.title = "結帳單建立 - UrMart";
+      } else if (page === "return-detail") {
+        document.title = "退貨單檢視 - UrMart";
       } else if (page === "monthly-bill" || page === "monthly-bill-detail") {
         document.title = "財務結算 - UrMart";
       } else if (page === "shipping" || page === "ship-create" || page === "ship-accept") {
@@ -8961,7 +9048,12 @@
       const kind = params.get("kind");
       const po = params.get("po");
       const shipNo = params.get("ship");
+      const returnNo = params.get("return");
       const mode = params.get("mode") || "view";
+      if (returnNo) {
+        openReturnDetail(returnNo);
+        return;
+      }
       if (shipNo) {
         const ship = rows.find((row) => row.orderId === shipNo);
         if (!ship) {
@@ -9034,7 +9126,6 @@
     Object.keys(channelProfiles).forEach((name) => {
       const profile = channelProfiles[name];
       if (!profile.contractCurrency) profile.contractCurrency = profile.currency || "TWD";
-      if (!profile.invoiceMethod) profile.invoiceMethod = profile.monthlySettle ? "finance" : "system";
       if (profile.region !== "境外" && !profile.paymentTerms) profile.paymentTerms = "月結 30 天";
     });
 
@@ -9327,7 +9418,7 @@
 
     function billTaxTotals(lines, context) {
       return documentTaxTotals((lines || []).filter((line) => !line.gift).map((line) =>
-        roundDetailMoney((Number(line.qty) || 0) * (line.priceTaxed != null
+        roundDetailMoney(settlementSignedQty(line, line.qty) * (line.priceTaxed != null
           ? roundDetailMoney(line.priceTaxed) : calcChannelSupplyQuote(Number(line.price) || 0, "untaxed").taxed))), context);
     }
 
@@ -9349,18 +9440,14 @@
     function channelBillSubmissionAmounts(selected, required) {
       const currency = channelBillContractCurrency();
       const overseas = isOverseasChannel(channelBillWizard.channel);
-      if (overseas && currency !== "TWD" && required && !exportDeclReady(channelBillExportDecl)) {
-        return { error: "請匯入出口報單並填寫匯率後再送出結算申請" };
-      }
       const exchangeRate = channelBillCurrentRate();
       if (overseas && required && exchangeRate == null) return { error: "請填寫大於 0 的有效匯率" };
       const originalAmount = channelBillTotal(selected);
-      if (!Number.isFinite(originalAmount) || originalAmount <= 0) return { error: "本次總結算金額須大於 0" };
+      if (!Number.isFinite(originalAmount)) return { error: "本次總結算金額無效" };
       const raw = exchangeRate == null ? null : originalAmount * exchangeRate;
       if (raw != null && !Number.isFinite(raw)) return { error: "換算金額超出可計算範圍，請檢查匯率" };
-      if (raw != null && roundCurrencyMoney(raw, "TWD") <= 0) return { error: "換算後台幣總結算金額須大於 0" };
       return { currency, originalAmount, exchangeRate,
-        amountTwd: raw == null ? null : roundCurrencyMoney(raw, "TWD") };
+        amountTwd: raw == null ? null : (roundCurrencyMoney(raw, "TWD") || 0) };
     }
 
     function channelBillConversionHtml(rows) {
@@ -9368,13 +9455,13 @@
       const data = channelBillSubmissionAmounts(rows, false);
       if (data.error || data.amountTwd == null) return "";
       return '<div class="acc-sub bill-fx-summary">送出換算：' + escapeHtml(data.currency) + ' '
-        + escapeHtml(currencyMoneyText(data.originalAmount, data.currency)) + ' × '
-        + escapeHtml(data.exchangeRate) + ' = TWD ' + escapeHtml(currencyMoneyText(data.amountTwd, "TWD")) + '</div>';
+        + settlementAmountHtml(data.originalAmount, currencyMoneyText(data.originalAmount, data.currency)) + ' × '
+        + escapeHtml(data.exchangeRate) + ' = TWD ' + settlementAmountHtml(data.amountTwd, currencyMoneyText(data.amountTwd, "TWD")) + '</div>';
     }
 
     function channelBillTotals(rows) {
       return documentTaxTotals((rows || []).filter((row) => !row.gift).map((row) =>
-        roundDetailMoney((Number(row.settleQty) || 0) * channelBillPriceParts(row).taxed)), channelBillContractCurrency());
+        roundDetailMoney(settlementSignedQty(row, row.settleQty) * channelBillPriceParts(row).taxed)), channelBillContractCurrency());
     }
 
     function channelBillTotal(rows) {
@@ -20315,11 +20402,7 @@
       return salesOrders.filter(isAcceptanceOrder);
     }
 
-    function isSystemInvoiceChannel(channelName) {
-      return channelName === "線上-轉單" || channelName === "跨境- Cool Cool Trading";
-    }
-
-    /** 系統待開發票：有實際出貨時間即可結，不必已驗收或已配達。 */
+    /** 出貨時開票的示範資料須已有實際出貨時間。 */
     function isSystemInvoiceSettleShip(ship) {
       return !!ship && ship.status !== "訂單取消" && !!String(ship.shipped || "").trim();
     }
@@ -20327,7 +20410,6 @@
     /**
      * 轉單可結出貨單：線上出貨＝狀態已配達；其餘轉單＝有實際出貨時間。
      * 買斷／寄倉可結出貨單：狀態已驗收（出貨訂單管理驗收完成）。
-     * 系統待開發票的兩個示範通路改看實際出貨時間。
      */
     function isTransferSettleShip(ship) {
       if (!ship) return false;
@@ -20558,6 +20640,7 @@
       (settlementRecords || []).forEach((bill) => {
         if (!billCountsAsInvoiced(bill)) return;
         (bill.lines || []).forEach((line) => {
+          if (line.returnNo) return;
           if ((line.orderNo || "") !== orderNo) return;
           const lineShip = line.shipNo || bill.shipNo || "";
           if (wantShip) {
@@ -21590,8 +21673,7 @@
     }
 
     function channelInvoiceMethod(channelName) {
-      const profile = channelProfiles[channelName] || {};
-      return profile.monthlySettle ? "system" : (profile.invoiceMethod || "system");
+      return isMonthlySettleChannel(channelName) ? "system" : "finance";
     }
 
     function billUsesShipInvoices(bill) {
@@ -21599,8 +21681,7 @@
     }
 
     function billRequiresFinanceInvoice(bill) {
-      return !billUsesShipInvoices(bill)
-        && (bill.invoiceMethod || channelInvoiceMethod(bill.channelName)) === "finance";
+      return !billUsesShipInvoices(bill);
     }
 
     function financeSettlementTwd(bill) {
@@ -21615,12 +21696,17 @@
     }
 
     function financeLineAmounts(bill, line) {
+      if (line.financeTaxed != null) {
+        const taxed = line.financeTaxed;
+        const untaxed = roundDetailMoney(taxed / (1 + SETTLE_TAX_RATE));
+        return { taxed, untaxed, tax: roundDetailMoney(taxed - untaxed) };
+      }
       const currency = bill.currency || channelContractCurrency(bill.channelName);
       const rate = currency === "TWD" ? 1 : Number(bill.exchangeRate);
       if (!Number.isFinite(rate) || rate <= 0) return { untaxed: null, taxed: null, tax: null };
       if (line.gift) return { untaxed: 0, taxed: 0, tax: 0 };
       const source = settleLineTaxFields(line, bill);
-      const qty = Number(line.qty) || 0;
+      const qty = settlementSignedQty(line, line.qty);
       const unitUntaxedTwd = roundDetailMoney(source.untaxed * rate);
       const unitTaxedTwd = roundDetailMoney(source.taxed * rate);
       const untaxed = roundDetailMoney(unitUntaxedTwd * qty);
@@ -21628,8 +21714,91 @@
       return { untaxed, taxed, tax: roundDetailMoney(taxed - untaxed) };
     }
 
+    let financeWorkingLines = [];
+    let invoiceModalKind = "invoice";
+
+    function financeCanEdit(bill) {
+      return isFinanceRole() && bill.status === "待結算";
+    }
+
+    function financeLineQty(line) {
+      return line.financeQty ?? settlementSignedQty(line, line.qty);
+    }
+
+    function financeWorkingTotal(bill) {
+      if (!financeWorkingLines.some((line, index) => line.financeTaxed !== bill.lines?.[index]?.financeTaxed)) {
+        return financeSettlementTwd(bill);
+      }
+      const basis = bill.priceBasis === "untaxed" ? "untaxed" : "taxed";
+      const amount = financeWorkingLines.reduce((sum, line) => sum + (financeLineAmounts(bill, line)[basis] || 0), 0);
+      return roundCurrencyMoney(roundDetailMoney(amount), "TWD") || 0;
+    }
+
+    function financeSettlementAction(bill, total) {
+      if (total == null) return "";
+      const usesShipInvoices = billUsesShipInvoices(bill);
+      if (total === 0 || (total > 0 && usesShipInvoices)) return "confirm";
+      if (usesShipInvoices) {
+        const shipInvoices = new Set((bill.lines || []).map((line) => lineShipInvoice(line)?.no).filter(Boolean));
+        if (shipInvoices.size > 1) return "confirm";
+      }
+      if (total < 0) return "allowance";
+      return bill.invoiceNo && bill.invoiceDate ? "confirm" : "invoice";
+    }
+
+    function syncFinanceSettlementActions(bill) {
+      const total = financeWorkingTotal(bill);
+      const action = financeCanEdit(bill) ? financeSettlementAction(bill, total) : "";
+      const basicTotal = document.getElementById("monthlyBillBasicTotal");
+      basicTotal.value = financeAmountText(total);
+      basicTotal.dataset.amountSign = settlementAmountSign(total);
+      updateSettlementAmount(document.getElementById("monthlyBillDetailAmount"), total, financeAmountText(total));
+      const totalQty = financeWorkingLines.reduce((sum, line) => sum + Math.abs(financeLineQty(line)), 0);
+      document.getElementById("monthlyBillDetailQty").textContent = totalQty.toLocaleString("zh-TW");
+      const confirmBtn = document.getElementById("monthlyBillConfirmBtn");
+      confirmBtn.classList.toggle("hidden", action !== "confirm");
+      confirmBtn.disabled = action !== "confirm";
+      const documentBtn = document.getElementById("monthlyBillInvoiceBtn");
+      documentBtn.classList.toggle("hidden", action !== "invoice" && action !== "allowance");
+      documentBtn.textContent = action === "allowance" ? "回壓折讓單" : "回壓／開立發票";
+      const deleteBtn = document.getElementById("monthlyBillDeleteInvoiceBtn");
+      const canDelete = isFinanceRole() && bill.status === "已結算" && total !== 0 &&
+        (bill.allowance || (billRequiresFinanceInvoice(bill) && bill.invoiceNo));
+      deleteBtn.classList.toggle("hidden", !canDelete);
+      deleteBtn.textContent = bill.allowance ? "刪除折讓單" : "刪除發票";
+    }
+
+    function saveFinanceSettlement(bill, fields) {
+      const previous = { ...bill };
+      const updates = { ...fields,
+        lines: financeWorkingLines,
+        settlementAmountTwd: financeWorkingTotal(bill),
+        invoiceCounted: true,
+        status: "已結算",
+      };
+      Object.assign(bill, updates);
+      if (persistDemoData()) return true;
+      Object.assign(bill, previous);
+      Object.keys(updates).filter((key) => !(key in previous)).forEach((key) => delete bill[key]);
+      return false;
+    }
+
     function financeAmountText(amount) {
       return amount == null ? "-" : currencyMoneyText(amount, "TWD");
+    }
+
+    function settlementAmountSign(amount) {
+      return amount > 0 ? "positive" : amount < 0 ? "negative" : "neutral";
+    }
+
+    function settlementAmountHtml(amount, formatted = unitMoneyText(amount)) {
+      return `<span data-amount-sign="${settlementAmountSign(amount)}">${escapeHtml(formatted)}</span>`;
+    }
+
+    function updateSettlementAmount(element, amount, formatted = unitMoneyText(amount)) {
+      if (!element) return;
+      element.dataset.amountSign = settlementAmountSign(amount);
+      element.textContent = formatted;
     }
 
     function validateSettlementInvoiceFile(file) {
@@ -21652,8 +21821,8 @@
         bill.exchangeRate = bill.currency === "TWD" ? 1 : Number(order && order.overseas && order.overseas.exchangeRate);
         bill.settlementAmountTwd = financeSettlementTwd(bill);
         bill.invoiceMethod = channelInvoiceMethod(bill.channelName);
-        if (!billUsesShipInvoices(bill) && !billRequiresFinanceInvoice(bill) && bill.invoiceNo) {
-          bill.invoiceAmount = bill.settlementAmountTwd;
+        if (bill.autoInvoice && bill.invoiceNo && bill.settlementAmountTwd != null) {
+          bill.invoiceAmount = bill.settlementAmountTwd + (String(bill.id) === "20260818082" ? 500 : 0);
         }
       });
     }
@@ -21696,7 +21865,7 @@
 
     function syncSettleInvoiceMethodUi() {
       const method = settleInvoiceMethodOf();
-      document.getElementById("settleInvoiceFields").classList.toggle("hidden", method !== "stamp");
+      document.getElementById("settleInvoiceFields").classList.toggle("hidden", invoiceModalKind !== "allowance" && method !== "stamp");
     }
 
     function normalizeSettlementRecord(rec) {
@@ -21773,13 +21942,23 @@
         alert("僅待結算結帳單可開立發票");
         return;
       }
-      if (!billRequiresFinanceInvoice(bill)) {
-        alert("此結帳單無須由財務開立發票");
-        return;
-      }
+      const taxedTotal = financeWorkingTotal(bill);
+      const action = financeSettlementAction(bill, taxedTotal);
+      if (action !== "invoice" && action !== "allowance") return;
+      invoiceModalKind = action;
+      const allowance = action === "allowance";
+      const label = allowance ? "折讓單" : "發票";
+      document.getElementById("settleInvoiceTitle").textContent = allowance ? "回壓折讓單" : "回壓／開立發票";
+      document.getElementById("settleAllowanceMinus").classList.toggle("hidden", !allowance);
+      [["settleInvoiceFile", "檔案"], ["settleInvoiceNo", "號碼"], ["settleInvoiceDate", "日期"], ["settleInvoiceAmount", "金額"]]
+        .forEach(([id, suffix]) => {
+          const input = document.getElementById(id);
+          input.closest(".form-row").querySelector("label").textContent = label + suffix;
+          input.setAttribute("aria-label", label + suffix);
+        });
+      document.getElementById("settleInvoiceNo").placeholder = allowance ? "請輸入折讓單號碼" : "例：AB-88990012";
       invoiceTargetBillId = String(bill.id);
       const orderCount = new Set((bill.lines || []).map((line) => line.orderNo)).size;
-      const taxedTotal = financeSettlementTwd(bill);
       document.getElementById("settleInvoiceSum").innerHTML =
         `結算包 <strong>${escapeHtml(bill.id)}</strong>：<strong>${orderCount}</strong> 張訂單、<strong>${(bill.lines || []).length}</strong> 筆商品，金額合計 <strong>${escapeHtml(financeAmountText(taxedTotal))}</strong>`;
       settleInvoiceFile = null;
@@ -21789,8 +21968,8 @@
       nameEl.classList.add("empty");
       document.getElementById("settleInvoiceNo").value = "";
       document.getElementById("settleInvoiceDate").value = "";
-      document.getElementById("settleInvoiceAmount").value = taxedTotal != null ? String(taxedTotal) : "";
-      document.getElementById("settleInvoiceMethodRow").classList.remove("hidden");
+      document.getElementById("settleInvoiceAmount").value = allowance ? "" : String(taxedTotal);
+      document.getElementById("settleInvoiceMethodRow").classList.toggle("hidden", allowance);
       document.getElementById("settleInvoiceMethodStamp").checked = false;
       document.getElementById("settleInvoiceMethodEzpay").checked = false;
       syncSettleInvoiceMethodUi();
@@ -21945,22 +22124,19 @@
         closeSettleInvoiceModal();
         return;
       }
-      if (!billRequiresFinanceInvoice(bill) || bill.status !== "待結算") return alert("僅待結算且由財務開票的結帳單可開立");
-      const financeTotal = financeSettlementTwd(bill);
-      if (financeTotal == null || financeTotal <= 0) return alert("結帳單尚無有效台幣結算金額");
-      const method = settleInvoiceMethodOf();
+      const financeTotal = financeWorkingTotal(bill);
+      const kind = invoiceModalKind;
+      if (!financeCanEdit(bill) || financeSettlementAction(bill, financeTotal) !== kind) return alert("請依最新結算金額選擇結算方式");
+      const allowance = kind === "allowance";
+      const label = allowance ? "折讓單" : "發票";
+      const method = allowance ? "stamp" : settleInvoiceMethodOf();
       if (!method) return alert("請選擇發票方式：回壓發票 或 ezpay 開發票");
       if (method === "ezpay") {
         /* DEMO：正式環境自動開立 ezpay；此處寫入示範發票號並標記已開發票 */
-        bill.invoiceNo = nextSettlementNo().slice(-10);
-        bill.invoiceDate = nowStamp().slice(0, 10);
-        bill.invoiceAmount = financeSettlementTwd(bill);
-        bill.fileName = "";
-        bill.fileType = "";
-        bill.fileData = "";
-        bill.invoiceCounted = true;
-        bill.status = "已結算";
-        persistDemoData();
+        if (!saveFinanceSettlement(bill, {
+          invoiceNo: nextSettlementNo().slice(-10), invoiceDate: nowStamp().slice(0, 10),
+          invoiceAmount: financeTotal, fileName: "", fileType: "", fileData: "",
+        })) return alert("儲存結算資料失敗");
         closeSettleInvoiceModal();
         alert("已以 ezpay 開立發票（DEMO）");
         openMonthlyBillDetail(bill.id);
@@ -21969,35 +22145,33 @@
       const invoiceNo = document.getElementById("settleInvoiceNo").value.trim();
       const invoiceDate = document.getElementById("settleInvoiceDate").value;
       const amountRaw = document.getElementById("settleInvoiceAmount").value.trim();
-      const invoiceAmount = roundCurrencyMoney(Number(amountRaw), "TWD");
-      const fileError = validateSettlementInvoiceFile(settleInvoiceFile);
-      if (fileError) return alert(fileError);
-      if (!invoiceNo) return alert("請填寫發票號碼");
-      if (!invoiceDate) return alert("請選擇發票日期");
-      if (!amountRaw || !Number.isFinite(invoiceAmount) || invoiceAmount <= 0) return alert("請輸入大於 0 的發票金額");
-      const total = financeSettlementTwd(bill);
-      if (roundCurrencyMoney(invoiceAmount, "TWD") !== total
-        && !confirm(`發票金額 ${accMoney(invoiceAmount)} 與系統結算金額 ${accMoney(total)} 不一致，確定送出？`)) {
+      const inputAmount = Number(amountRaw);
+      const magnitude = roundCurrencyMoney(inputAmount, "TWD");
+      const invoiceAmount = allowance ? -magnitude : magnitude;
+      const file = settleInvoiceFile;
+      const fileError = validateSettlementInvoiceFile(file);
+      if (fileError) return alert(fileError.replace("發票", label));
+      if (!invoiceNo) return alert(`請填寫${label}號碼`);
+      if (!invoiceDate) return alert(`請選擇${label}日期`);
+      if (!amountRaw || !Number.isFinite(inputAmount) || magnitude <= 0) return alert(`請輸入大於 0 的${label}金額數值`);
+      if (invoiceAmount !== financeTotal
+        && !confirm(`${label}金額 ${accMoney(invoiceAmount)} 與系統結算金額 ${accMoney(financeTotal)} 不一致，確定送出？`)) {
         return;
       }
       let fileData = "";
       try {
-        fileData = await readFileAsDataUrl(settleInvoiceFile);
+        fileData = await readFileAsDataUrl(file);
       } catch (err) {
         alert(err.message);
         return;
       }
-      bill.invoiceNo = invoiceNo;
-      bill.invoiceDate = invoiceDate;
-      bill.invoiceAmount = roundCurrencyMoney(invoiceAmount, "TWD");
-      bill.fileName = settleInvoiceFile.name;
-      bill.fileType = settleInvoiceFile.type || "";
-      bill.fileData = fileData;
-      bill.invoiceCounted = true;
-      bill.status = "已結算";
-      persistDemoData();
+      if (String(bill.id) !== invoiceTargetBillId || !financeCanEdit(bill)) return;
+      const attachment = { fileName: file.name, fileType: file.type || "", fileData };
+      const fields = allowance ? { allowance: { no: invoiceNo, date: invoiceDate, amount: invoiceAmount, ...attachment } }
+        : { invoiceNo, invoiceDate, invoiceAmount, ...attachment };
+      if (!saveFinanceSettlement(bill, fields)) return alert("儲存結算資料失敗");
       closeSettleInvoiceModal();
-      alert("發票回壓完成");
+      alert(`${label}回壓完成`);
       openMonthlyBillDetail(bill.id);
     }
 
@@ -22034,12 +22208,30 @@
       fill("monthlyBillFilterCreator", creators);
     }
 
+    function monthlyBillDocument(bill, total) {
+      if (total === 0) return { type: "無單據" };
+      if (bill.allowance || (total < 0 && financeSettlementAction(bill, total) === "allowance")) {
+        return { type: "折讓單", no: bill.allowance?.no, date: bill.allowance?.date };
+      }
+      if (billUsesShipInvoices(bill)) {
+        const hasInvoice = total > 0 || (bill.lines || []).some((line) => {
+          const invoice = lineShipInvoice(line);
+          return invoice?.no || invoice?.date;
+        });
+        if (hasInvoice) return { type: "發票", fromShipments: true };
+      } else if (total > 0 || bill.invoiceNo || bill.invoiceDate) {
+        return { type: "發票", no: bill.invoiceNo, date: bill.invoiceDate };
+      }
+      return { type: "無單據" };
+    }
+
     function getMonthlyBillFiltered() {
       fillMonthlyBillFilterOptions();
       const billId = document.getElementById("monthlyBillFilterId").value.trim();
       const channelType = (document.getElementById("monthlyBillFilterChannelType") || {}).value || "";
       const channel = (document.getElementById("monthlyBillFilterChannel") || {}).value || "";
-      const invoiceDate = (document.getElementById("monthlyBillFilterInvoiceDate") || {}).value || "";
+      const documentType = document.getElementById("monthlyBillFilterDocumentType").value;
+      const documentDate = document.getElementById("monthlyBillFilterDocumentDate").value;
       const creator = (document.getElementById("monthlyBillFilterCreator") || {}).value || "";
       const from = (document.getElementById("monthlyBillFilterFrom") || {}).value || "";
       const to = (document.getElementById("monthlyBillFilterTo") || {}).value || "";
@@ -22054,14 +22246,18 @@
           if (statusFilter && rec.status !== statusFilter) return false;
           if (channelType && rec.channelType !== channelType) return false;
           if (channel && rec.channelName !== channel) return false;
-          if (invoiceDate) {
-            const matchesDate = billUsesShipInvoices(rec)
-              ? (rec.lines || []).some((line) => lineShipInvoice(line)?.date === invoiceDate)
-              : rec.invoiceDate === invoiceDate;
-            if (!matchesDate) return false;
-          }
           if (creator && rec.operator !== creator) return false;
           if ((from || to) && !inDateRange(rec.createdAt, from, to)) return false;
+          if (documentType || documentDate) {
+            const doc = monthlyBillDocument(rec, financeSettlementTwd(rec));
+            if (documentType && doc.type !== documentType) return false;
+            if (documentDate) {
+              const matchesDate = doc.fromShipments
+                ? (rec.lines || []).some((line) => lineShipInvoice(line)?.date === documentDate)
+                : doc.date === documentDate;
+              if (!matchesDate) return false;
+            }
+          }
           return true;
         });
     }
@@ -22084,24 +22280,24 @@
       document.getElementById("monthlyBillPrevPage").disabled = monthlyBillPage === 1;
       document.getElementById("monthlyBillNextPage").disabled = monthlyBillPage === pageCount;
       if (!resultCount) {
-        body.innerHTML = `<tr class="empty-row"><td colspan="11">查無資料</td></tr>`;
+        body.innerHTML = `<tr class="empty-row"><td colspan="12">查無資料</td></tr>`;
         return;
       }
       const start = (monthlyBillPage - 1) * pageSize;
       body.innerHTML = monthlyBillResults.slice(start, start + pageSize).map((rec) => {
-        const usesShipInvoices = billUsesShipInvoices(rec);
-        const invoiceNo = usesShipInvoices ? "-" : (rec.invoiceNo || "-");
-        const invoiceDate = usesShipInvoices ? "-" : (rec.invoiceDate || "-");
         const amount = financeSettlementTwd(rec);
+        const doc = monthlyBillDocument(rec, amount);
+        const showDocumentFields = !billUsesShipInvoices(rec);
         return `
         <tr>
           <td>${escapeHtml(rec.id)}</td>
           <td>${escapeHtml(rec.type || "—")}</td>
           <td>${escapeHtml(rec.channelName || "—")}</td>
           <td>${escapeHtml(formatBillSettlePeriod(rec))}</td>
-          <td>${escapeHtml(invoiceNo)}</td>
-          <td>${escapeHtml(invoiceDate)}</td>
-          <td class="num">${escapeHtml(financeAmountText(amount))}</td>
+          <td>${escapeHtml(doc.type)}</td>
+          <td>${escapeHtml((showDocumentFields && doc.no) || "-")}</td>
+          <td>${escapeHtml((showDocumentFields && doc.date) || "-")}</td>
+          <td class="num">${settlementAmountHtml(amount, financeAmountText(amount))}</td>
           <td>${escapeHtml(rec.operator || "—")}</td>
           <td>${escapeHtml(rec.createdAt || "—")}</td>
           <td>${statusTag(rec.status || "待開發票")}</td>
@@ -22118,10 +22314,10 @@
         return;
       }
       monthlyBillViewId = String(bill.id);
+      financeWorkingLines = (bill.lines || []).map((line) => ({ ...line }));
       const status = bill.status || "待結算";
       const usesShipInvoices = billUsesShipInvoices(bill);
-      const requiresFinanceInvoice = billRequiresFinanceInvoice(bill);
-      const invoiceMode = usesShipInvoices ? "出貨時系統開立" : (requiresFinanceInvoice ? "財務開立" : "系統開立");
+      const invoiceMode = usesShipInvoices ? "出貨時系統開立" : "財務回壓／開立";
       document.getElementById("monthlyBillDetailMeta").textContent =
         `結帳單號：${bill.id}｜類型：${bill.type || "—"}｜通路：${bill.channelName || "—"}｜狀態：${status}｜開票：${invoiceMode}`;
       const billTaxedTotal = financeSettlementTwd(bill);
@@ -22143,55 +22339,45 @@
       const isFinance = isFinanceRole();
       const pending = status === "待結算";
       const canReject = isFinance && pending;
-      const canInvoice = isFinance && requiresFinanceInvoice && pending;
-      const showConfirm = isFinance && !usesShipInvoices && !requiresFinanceInvoice && pending;
-      const canDeleteInvoice = isFinance && requiresFinanceInvoice && status === "已結算";
       const actions = document.getElementById("monthlyBillDetailActions");
       if (actions) actions.classList.toggle("hidden", !isFinance);
       const rejectBtn = document.getElementById("monthlyBillRejectBtn");
       if (rejectBtn) rejectBtn.classList.toggle("hidden", !canReject);
-      const deleteInvBtn = document.getElementById("monthlyBillDeleteInvoiceBtn");
-      if (deleteInvBtn) deleteInvBtn.classList.toggle("hidden", !canDeleteInvoice);
-      const confirmBtn = document.getElementById("monthlyBillConfirmBtn");
-      if (confirmBtn) {
-        confirmBtn.classList.toggle("hidden", !showConfirm);
-        confirmBtn.disabled = true;
-        confirmBtn.title = "非月結通路確認結算暫不開放";
-      }
-      const invoiceBtn = document.getElementById("monthlyBillInvoiceBtn");
-      if (invoiceBtn) {
-        invoiceBtn.classList.toggle("hidden", !requiresFinanceInvoice || canDeleteInvoice);
-        invoiceBtn.disabled = !canInvoice;
-        invoiceBtn.title = status === "已作廢"
-          ? "已作廢不可開立發票"
-          : (status === "財務駁回"
-          ? "已駁回不可開立發票"
-          : (status === "已結算" ? "已結算" : (canInvoice ? "回壓／開立發票" : "僅待結算且由財務開票的結帳單可開立")));
-      }
-      const body = document.getElementById("monthlyBillDetailBody");
-      if (body) renderMonthlyBillDetailLines(bill);
+      renderMonthlyBillDetailLines(bill);
+      syncFinanceSettlementActions(bill);
       const invSection = document.getElementById("monthlyBillInvoiceSection");
-      const issued = !usesShipInvoices && !!(bill.invoiceNo || bill.invoiceDate || bill.fileData || (bill.invoiceAmount != null && bill.invoiceAmount !== ""));
+      const allowance = bill.allowance;
+      const doc = allowance || { no: bill.invoiceNo, date: bill.invoiceDate, amount: bill.invoiceAmount,
+        fileData: bill.fileData, fileName: bill.fileName };
+      const label = allowance ? "折讓單" : "發票";
+      const issued = billTaxedTotal !== 0 && (!!allowance ||
+        (!usesShipInvoices && !!(doc.no || doc.date || doc.fileData || (doc.amount != null && doc.amount !== ""))));
       invSection.classList.toggle("hidden", !issued);
       if (issued) {
-        document.getElementById("monthlyBillInvNo").value = bill.invoiceNo || "-";
-        document.getElementById("monthlyBillInvDate").value = bill.invoiceDate || "-";
-        document.getElementById("monthlyBillInvAmount").value =
-          bill.invoiceAmount != null && bill.invoiceAmount !== "" ? financeAmountText(bill.invoiceAmount) : "-";
+        invSection.querySelector("h3").textContent = `${label}基本資料`;
+        invSection.querySelectorAll(".form-row > label").forEach((node, i) => {
+          node.textContent = label + ["號碼", "日期", "金額", "檔案"][i];
+        });
+        document.getElementById("monthlyBillInvNo").value = doc.no || "-";
+        document.getElementById("monthlyBillInvDate").value = doc.date || "-";
+        const documentAmount = document.getElementById("monthlyBillInvAmount");
+        documentAmount.value = doc.amount != null && doc.amount !== "" ? financeAmountText(doc.amount) : "-";
+        documentAmount.dataset.amountSign = settlementAmountSign(doc.amount);
         const diffEl = document.getElementById("monthlyBillInvDiff");
         if (diffEl) {
           const taxedTotal = financeSettlementTwd(bill);
-          const hasAmount = bill.invoiceAmount != null && bill.invoiceAmount !== "";
-          const mismatch = hasAmount && roundCurrencyMoney(bill.invoiceAmount, "TWD") !== roundCurrencyMoney(taxedTotal, "TWD");
+          const hasAmount = doc.amount != null && doc.amount !== "";
+          const mismatch = hasAmount && roundCurrencyMoney(doc.amount, "TWD") !== roundCurrencyMoney(taxedTotal, "TWD");
           diffEl.textContent = !hasAmount ? "" : (mismatch ? `與結算金額 ${financeAmountText(taxedTotal)} 不一致` : "與結算金額一致");
           diffEl.classList.toggle("is-mismatch", mismatch);
         }
         const fileEl = document.getElementById("monthlyBillInvFileName");
-        fileEl.textContent = bill.fileName || (bill.fileData ? "發票檔案" : (bill.autoInvoice ? "無檔案（自動開立）" : "無檔案（ezpay 自動開立）"));
-        fileEl.classList.toggle("empty", !bill.fileData);
+        fileEl.textContent = doc.fileName || (doc.fileData ? label + "檔案" : (bill.autoInvoice ? "無檔案（自動開立）" : "無檔案（ezpay 自動開立）"));
+        fileEl.classList.toggle("empty", !doc.fileData);
         const previewBtn = document.getElementById("monthlyBillPreviewInvoiceBtn");
-        previewBtn.disabled = !bill.fileData;
-        previewBtn.title = bill.fileData ? "預覽發票" : "此筆無發票檔案可檢視";
+        previewBtn.textContent = "檢視" + label;
+        previewBtn.disabled = !doc.fileData;
+        previewBtn.title = doc.fileData ? "預覽" + label : "無檔案可檢視";
       }
       showPage("monthly-bill-detail");
     }
@@ -22199,8 +22385,7 @@
     function ensureSystemShipInvoices() {
       rows.forEach((ship) => {
         const channel = ship.channel || (salesOrders.find((item) => item.orderNo === ship.salesOrderNo) || {}).channelName || "";
-        const usesSystemInvoice = isMonthlySettleChannel(channel) || isSystemInvoiceChannel(channel);
-        if (!usesSystemInvoice || !isSystemInvoiceSettleShip(ship) || ship.systemInvoiceNo) return;
+        if (!isMonthlySettleChannel(channel) || !isSystemInvoiceSettleShip(ship) || ship.systemInvoiceNo) return;
         const order = salesOrders.find((item) => item.orderNo === ship.salesOrderNo);
         const allocated = ship.sourceOrderNos?.length > 1 ? shipmentActualAllocations(ship) : null;
         const amount = roundCurrencyMoney((ship.items || []).reduce((sum, item) => {
@@ -22221,6 +22406,7 @@
     }
 
     function lineShipInvoice(line) {
+      if (line?.returnNo) return null;
       const ship = line?.shipNo ? shipByOrderId(line.shipNo) : null;
       if (!ship || (ship.salesOrderNo && !(ship.sourceOrderNos || [ship.salesOrderNo]).includes(line.orderNo))) return null;
       return { no: ship.systemInvoiceNo || "", date: ship.systemInvoiceDate || "" };
@@ -22230,23 +22416,20 @@
       const body = document.getElementById("monthlyBillDetailBody");
       const total = document.getElementById("monthlyBillDetailTotal");
       if (!body) return;
-      const lines = (bill && bill.lines) || [];
+      const lines = financeWorkingLines;
+      const editable = financeCanEdit(bill);
       const usesShipInvoices = billUsesShipInvoices(bill);
       const head = document.querySelector("#page-monthly-bill-detail thead tr");
       if (head) {
-        head.innerHTML = `<th>客戶訂單編號</th><th>出貨單單號</th><th>通路</th><th>SKU</th><th>商品名稱</th>${usesShipInvoices ? "<th>發票號碼</th><th>發票日期</th>" : ""}<th class="num">結算數量</th><th class="num">總未稅額（TWD）</th><th class="num">總稅額（TWD）</th><th class="num">總含稅額（TWD）</th><th>備註</th>`;
+        head.innerHTML = `<th>客戶訂單編號</th><th>來源類型</th><th>出貨／退貨單編號</th><th>通路</th><th>SKU</th><th>商品名稱</th>${usesShipInvoices ? "<th>發票號碼</th><th>發票日期</th>" : ""}<th class="num">結算數量</th><th class="num">總未稅額（TWD）</th><th class="num">總稅額（TWD）</th><th class="num">總含稅額（TWD）</th><th>備註</th>`;
       }
-      const colspan = usesShipInvoices ? 12 : 10;
+      const colspan = usesShipInvoices ? 13 : 11;
       if (total) total.textContent = String(lines.length);
-      const qtyEl = document.getElementById("monthlyBillDetailQty");
-      if (qtyEl) qtyEl.textContent = lines.reduce((sum, line) => sum + (Number(line.qty) || 0), 0).toLocaleString("zh-TW");
-      const amountEl = document.getElementById("monthlyBillDetailAmount");
-      if (amountEl) amountEl.textContent = financeAmountText(financeSettlementTwd(bill));
       if (!lines.length) {
         body.innerHTML = `<tr class="empty-row"><td colspan="${colspan}">無明細</td></tr>`;
         return;
       }
-      body.innerHTML = lines.map((line) => {
+      body.innerHTML = lines.map((line, index) => {
         const amounts = financeLineAmounts(bill, line);
         const productRemark = normalizeSettleRemark(line.remark);
         const shipmentRemark = normalizeSettleRemark(line.groupRemark);
@@ -22256,16 +22439,17 @@
             <td>${escapeHtml(inv?.no || "-")}</td>
             <td>${escapeHtml(inv?.date || "-")}</td>` : "";
         return `
-          <tr>
+          <tr data-finance-line="${index}">
             <td>${escapeHtml(line.orderNo || "—")}</td>
-            <td>${escapeHtml(line.shipNo || "-")}</td>
+            <td>${line.returnNo ? "退貨單" : "出貨單"}</td>
+            <td>${line.returnNo ? channelBillReturnLink(line.returnNo) : escapeHtml(line.shipNo || "-")}</td>
             <td>${escapeHtml(line.channelName || bill.channelName || "—")}</td>
             <td>${escapeHtml(line.sku || "—")}</td>
             <td>${escapeHtml(line.name || "—")}</td>${invoiceCells}
-            <td class="num">${escapeHtml(line.qty)}</td>
-            <td class="num">${escapeHtml(unitMoneyText(amounts.untaxed))}</td>
-            <td class="num">${escapeHtml(unitMoneyText(amounts.tax))}</td>
-            <td class="num">${escapeHtml(unitMoneyText(amounts.taxed))}</td>
+            <td class="num">${editable ? `<input type="number" step="any" data-finance-qty aria-label="第 ${index + 1} 列結算數量" value="${escapeHtml(financeLineQty(line))}" />` : escapeHtml(financeLineQty(line))}</td>
+            <td class="num" data-finance-untaxed data-amount-sign="${settlementAmountSign(amounts.untaxed)}">${escapeHtml(unitMoneyText(amounts.untaxed))}</td>
+            <td class="num" data-finance-tax data-amount-sign="${settlementAmountSign(amounts.tax)}">${escapeHtml(unitMoneyText(amounts.tax))}</td>
+            <td class="num">${editable ? `<input type="number" step="0.01" data-finance-taxed data-amount-sign="${settlementAmountSign(amounts.taxed)}" aria-label="第 ${index + 1} 列總含稅額" value="${escapeHtml(amounts.taxed ?? "")}" />` : settlementAmountHtml(amounts.taxed)}</td>
             <td>${remark ? escapeHtml(remark) : "-"}</td>
           </tr>`;
       }).join("");
@@ -22306,6 +22490,20 @@
       }
       const bill = settlementRecords.find((rec) => String(rec.id) === String(monthlyBillViewId));
       if (!bill) return;
+      if (bill.allowance && bill.status === "已結算") {
+        if (!confirm("確定刪除折讓單並回到待結算？")) return;
+        const allowance = bill.allowance;
+        delete bill.allowance;
+        bill.status = "待結算";
+        if (!persistDemoData()) {
+          bill.allowance = allowance;
+          bill.status = "已結算";
+          return alert("刪除折讓單失敗");
+        }
+        openMonthlyBillDetail(bill.id);
+        renderMonthlyBillTable(getMonthlyBillFiltered());
+        return;
+      }
       if (!billRequiresFinanceInvoice(bill) || bill.status !== "已結算") {
         alert("僅財務開票且已結算的結帳單可刪除發票");
         return;
@@ -22329,6 +22527,7 @@
     /** 駁回結算包：整包加回該包扣掉的可結數量，狀態改已駁回（僅待開發票、僅財務） */
     function restoreSettlementPackageQty(bill) {
       ((bill && bill.lines) || []).forEach((line) => {
+        if (line.returnNo) return;
         const shipNo = line.shipNo || (bill && bill.shipNo) || "";
         if (shipNo) {
           const ship = shipByOrderId(shipNo);
@@ -23150,8 +23349,8 @@
             status: "未開立出貨單",
             operator: "建檔人",
             createdAt: cfg.createdAt,
-            arriveDate: "2026-11-08",
-            shipByTime: "2026-11-05",
+            arriveDate: cfg.arriveDate || "2026-11-08",
+            shipByTime: cfg.shipByTime || "2026-11-05",
           });
           order.items = cfg.items;
           salesOrders.unshift(order);
@@ -23194,6 +23393,29 @@
       if (!hasStampFile(chenxiOrder)) chenxiOrder.stampFile = demoStampPlaceholder(chenxiOrder);
       putShip(10662, chenxiOrder, "境外通路", "已驗收", "2026-11-20 10:00:00", "2026-11-20 11:00:00", chenxiItems, true);
       syncPoStatusFromShips(chenxiOrder);
+
+      // Provide shipped source orders for the return samples on both USD channels.
+      [
+        { channelName: "跨境-Sheng Siong", orderNo: "SO20261020063", poDocNo: "SS-SETTLE-20261020", shipId: 10663 },
+        { channelName: "跨境-Aeon Japan", orderNo: "SO20261020064", poDocNo: "AEON-SETTLE-20261020", shipId: 10664 },
+      ].forEach((fixture) => {
+        const items = [lineOf(fixture.channelName, "UM-1001", 12), lineOf(fixture.channelName, "UM-3305", 12)];
+        const order = placePo({ ...fixture, channelType: "境外通路", items,
+          createdAt: "2026-10-20 09:00:00", shipByTime: "2026-10-21", arriveDate: "2026-10-22" });
+        ensureOverseasPo(order);
+        order.items.forEach((item) => stampLineQuote(order, item));
+        if (!hasStampFile(order)) order.stampFile = demoStampPlaceholder(order);
+        putShip(fixture.shipId, order, order.channelType, "已驗收", "2026-10-21 10:00:00", "2026-10-21 15:30:00", order.items, true);
+        syncPoStatusFromShips(order);
+      });
+
+      const decathlon = salesOrders.find((order) => order.orderNo === "SO20260826009");
+      if (decathlon) {
+        const items = decathlon.items.filter((item) => ["UM-1002", "UM-4412"].includes(item.sku))
+          .map((item) => ({ ...item, qty: Math.min(6, Number(item.qty) || 0) }));
+        putShip(10665, decathlon, decathlon.channelType, "已驗收", "2026-08-27 09:00:00", "2026-08-28 14:00:00", items, true);
+        syncPoStatusFromShips(decathlon);
+      }
 
       const poya = "實體-寶雅";
       const poyaVit = lineOf(poya, "UM-1001", 20);
@@ -23588,6 +23810,7 @@
     function migrateExportDeclOntoBills() {
       settlementRecords.forEach((bill) => {
         if (!(bill.channelType === "境外通路" || isOverseasChannel(bill.channelName))) return;
+        if (bill.submittedAt && bill.priceBasis) return;
         if (exportDeclReady(bill.exportDeclFile)) return;
         const shipNos = [...new Set([bill.shipNo, ...(bill.lines || []).map((line) => line.shipNo)].filter(Boolean))];
         const ship = shipNos.map((no) => shipByOrderId(no)).find((row) => row && row.exportDeclFile && row.exportDeclFile.data);
@@ -23793,7 +24016,8 @@
         const taxed = row.priceTaxed != null ? roundDetailMoney(row.priceTaxed) : calcChannelSupplyQuote(untaxed, "untaxed", row).taxed;
         return { untaxed, taxed, tax: roundDetailMoney(taxed - untaxed) };
       }
-      const item = order && settleSourceItems(order).find((item) => itemKey(item) === row.key || item.sku === row.sku);
+      const items = order ? settleSourceItems(order) : [];
+      const item = items.find((item) => itemKey(item) === row.key) || items.find((item) => item.sku === row.sku);
       return item ? linePriceParts(order, item) : calcChannelSupplyQuote(Number(row.price) || 0, "untaxed", row);
     }
 
@@ -23820,7 +24044,12 @@
     function channelBillLineTaxed(row, qty) {
       if (!row || row.gift) return 0;
       const parts = channelBillPriceParts(row);
-      return roundDetailMoney((channelBillUsesUntaxed() ? parts.untaxed : parts.taxed) * (Number(qty) || 0));
+      return roundDetailMoney((channelBillUsesUntaxed() ? parts.untaxed : parts.taxed) * settlementSignedQty(row, qty));
+    }
+
+    function settlementSignedQty(line, qty) {
+      const number = Number(qty) || 0;
+      return line.returnNo ? -number : number;
     }
 
     function fillAutoInvoice(record, amount) {
@@ -23870,7 +24099,9 @@
         body.innerHTML = `<tr class="empty-row"><td colspan="10">查無資料</td></tr>`;
         return;
       }
-      body.innerHTML = data.map((rec) => `
+      body.innerHTML = data.map((rec) => {
+        const amount = settleBillTaxedTotal(rec);
+        return `
         <tr>
           <td>${escapeHtml(channelBillListNumber(rec))}</td>
           <td>${escapeHtml(rec.id)}</td>
@@ -23878,11 +24109,12 @@
           <td>${escapeHtml(formatBillSettlePeriod(rec))}</td>
           <td>${escapeHtml(rec.type || "—")}</td>
           <td>${statusTag(rec.status || "待結算")}</td>
-          <td class="num">${escapeHtml(currencyMoneyText(settleBillTaxedTotal(rec), rec))}</td>
+          <td class="num">${settlementAmountHtml(amount, currencyMoneyText(amount, rec))}</td>
           <td>${escapeHtml(rec.createdAt || "—")}</td>
           <td>${escapeHtml(rec.rejectReason || "—")}</td>
           <td class="ops">${channelBillEditLink(rec)} <a data-channel-bill-view="${escapeHtml(rec.id)}">檢視</a> ${channelBillVoidLink(rec)}</td>
-        </tr>`).join("");
+        </tr>`;
+      }).join("");
     }
 
     function channelBillCanEdit(bill) {
@@ -23919,6 +24151,7 @@
     function holdBillQty(bill) {
       if (!bill || bill.qtyHeld) return;
       (bill.lines || []).forEach((line) => {
+        if (line.returnNo) return; // Return usage is counted from held settlement records.
         const shipNo = line.shipNo || bill.shipNo || "";
         if (shipNo) {
           const ship = shipByOrderId(shipNo);
@@ -23970,7 +24203,13 @@
     }
 
     function channelBillGroupKey(row) {
+      if (row.returnNo) return row.returnNo;
       return `${row.orderNo || ""}|${row.shipNo || ""}`;
+    }
+
+    function channelBillShipTime(row) {
+      if (row.shipNo) return shipByOrderId(row.shipNo)?.shipped || "";
+      return [...new Set(row.shipDates || [])].filter(Boolean).join("／");
     }
 
     function channelBillRowInShippedRange(row, from, to) {
@@ -24071,7 +24310,7 @@
     }
 
     function buildChannelBillDraftRows(channelName, flow) {
-      const rows = [];
+      const rows = buildChannelBillReturnRows(channelName);
       if (flow === "寄倉") {
         settlementSourceOrders()
           .filter((order) => order.channelName === channelName)
@@ -24084,6 +24323,142 @@
         });
       });
       return rows;
+    }
+
+    // Each channel has three received returns tied to shipped products. The blank receipt tests eligibility.
+    const demoSettlementReturns = [
+      // 實體-PW健身工廠
+      ["RT20261028011", "SO20260826008", "2026-10-28 10:00:00", [["UM-1002", 2]]],
+      ["RT20261118011", "SO20260826008", "2026-11-18 10:00:00", [["UM-3305", 4], ["UM-4412", 2]]],
+      ["RT20261127011", "SO20260826008", "2026-11-27 14:00:00", [["UM-4412", 3]]],
+      // 實體-全聯
+      ["RT20261028012", "SO20260823007", "2026-10-28 10:00:00", [["PX-8801", 2]]],
+      ["RT20261118012", "SO20260823007", "2026-11-18 10:00:00", [["PX-8801", 3], ["UM-1001", 2]]],
+      ["RT20261127012", "SO20260823007", "2026-11-27 14:00:00", [["UM-1001", 3]]],
+      // 實體-寶雅
+      ["RT20261028001", "SO20260809028", "2026-10-28 15:20:00", [["UM-1001", 8], ["UM-3305", 2]]],
+      ["RT20261118002", "SO20261104012", "2026-11-18 11:30:00", [["PX-8801", 5]]],
+      ["RT20261127013", "SO20261104011", "2026-11-27 14:00:00", [["UM-1001", 3], ["UM-3305", 1]]],
+      ["RT20261124003", "SO20261104011", "", [["UM-1001", 0]]],
+      // 實體-迪卡儂
+      ["RT20261028014", "SO20260826009", "2026-10-28 10:00:00", [["UM-1002", 2]]],
+      ["RT20261118014", "SO20260826009", "2026-11-18 10:00:00", [["UM-1002", 1], ["UM-4412", 2]]],
+      ["RT20261127014", "SO20260817019", "2026-11-27 14:00:00", [["PX-8801", 3]]],
+      // 經銷商-絢綻國際企業社
+      ["RT20261028015", "SO20260813024", "2026-10-28 10:00:00", [["UM-1001", 2]]],
+      ["RT20261118015", "SO20260813024", "2026-11-18 10:00:00", [["UM-1002", 3], ["UM-2108", 2]]],
+      ["RT20261127015", "SO20260813024", "2026-11-27 14:00:00", [["UM-2108", 3]]],
+      // 經銷商-學生營養股份有限公司
+      ["RT20261028016", "SO20260818018", "2026-10-28 10:00:00", [["UM-1001", 2]]],
+      ["RT20261118016", "SO20261104014", "2026-11-18 10:00:00", [["UM-3305", 3], ["UM-5520", 2]]],
+      ["RT20261127016", "SO20260814023", "2026-11-27 14:00:00", [["UM-2108", 3]]],
+      // 線上-轉單
+      ["RT20261028017", "SO20260824032", "2026-10-28 10:00:00", [["UM-3305", 2]]],
+      ["RT20261118017", "SO20260808029", "2026-11-18 10:00:00", [["UM-1001", 3], ["UM-2108", 2]]],
+      ["RT20261127017", "SO20260822033", "2026-11-27 14:00:00", [["UM-2108", 3]]],
+      // 線上-蝦皮商城
+      ["RT20261028018", "SO20260817020", "2026-10-28 10:00:00", [["UM-1001", 2]]],
+      ["RT20261118018", "SO20260817020", "2026-11-18 10:00:00", [["UM-1002", 2], ["UM-2108", 2]]],
+      ["RT20261127018", "SO20260817020", "2026-11-27 14:00:00", [["UM-2108", 3]]],
+      // 跨境- Cool Cool Trading
+      ["RT20261028019", "SO20260901043", "2026-10-28 10:00:00", [["UM-8804", 2]]],
+      ["RT20261118019", "SO20260831042", "2026-11-18 10:00:00", [["UM-6602", 3], ["UM-7703", 2]]],
+      ["RT20261127019", "SO20260830041", "2026-11-27 14:00:00", [["UM-3305", 3]]],
+      // 跨境-Sheng Siong
+      ["RT20261028020", "SO20261020063", "2026-10-28 10:00:00", [["UM-1001", 2]]],
+      ["RT20261118020", "SO20261020063", "2026-11-18 10:00:00", [["UM-1001", 3], ["UM-3305", 2]]],
+      ["RT20261127020", "SO20261020063", "2026-11-27 14:00:00", [["UM-3305", 3]]],
+      // 跨境-Aeon Japan
+      ["RT20261028021", "SO20261020064", "2026-10-28 10:00:00", [["UM-1001", 2]]],
+      ["RT20261118021", "SO20261020064", "2026-11-18 10:00:00", [["UM-1001", 3], ["UM-3305", 2]]],
+      ["RT20261127021", "SO20261020064", "2026-11-27 14:00:00", [["UM-3305", 3]]],
+      // 晨曦公司
+      ["RT20261122022", "SO20261120062", "2026-11-22 10:00:00", [["UM-1001", 1]]],
+      ["RT20261125022", "SO20261120062", "2026-11-25 10:00:00", [["UM-3305", 1], ["UM-1001", 2]]],
+      ["RT20261127004", "SO20261120062", "2026-11-27 14:30:00", [["UM-3305", 2]]],
+      // 百貨-新光三越
+      ["RT20261028023", "SO20260827034", "2026-10-28 10:00:00", [["PX-8801", 2]]],
+      ["RT20261121005", "SO20261104013", "2026-11-21 10:30:00", [["UM-1001", 4]]],
+      ["RT20261127023", "SO20261123081", "2026-11-27 14:00:00", [["UM-1001", 3], ["UM-5520", 2]]],
+    ].map(([returnNo, orderNo, inboundAt, items]) => ({
+      returnNo, orderNo, inboundAt, received: !!inboundAt,
+      items: items.map(([sku, actualQty]) => ({ sku, actualQty })),
+    }));
+
+    function openReturnDetail(returnNo) {
+      const content = document.getElementById("returnDetailContent");
+      const receipt = demoSettlementReturns.find((item) => item.returnNo === returnNo);
+      if (!receipt) {
+        content.textContent = "查無此退貨單";
+        showPage("return-detail");
+        return;
+      }
+      const order = salesOrders.find((item) => item.orderNo === receipt.orderNo);
+      const items = settleSourceItems(order);
+      const fields = [
+        ["退貨單編號", receipt.returnNo], ["客戶訂單編號", receipt.orderNo], ["通路", order?.channelName],
+        ["是否入庫", receipt.received ? "是" : "否"], ["實際入庫時間", receipt.inboundAt],
+      ];
+      content.innerHTML = `
+        <section class="monthly-bill-section">
+          <h3 class="ship-settings-col-title">基本資料</h3>
+          ${fields.map(([label, value]) => `<div class="form-row">
+            <label>${escapeHtml(label)}</label>
+            <div class="form-ctrl">${escapeHtml(value || "—")}</div>
+          </div>`).join("")}
+        </section>
+        <section class="monthly-bill-detail-lines">
+          <h3 class="ship-settings-col-title">退貨品項</h3>
+          <div class="table-wrap"><table>
+            <thead><tr><th>SKU</th><th>商品名稱</th><th class="num">實際退貨數量</th></tr></thead>
+            <tbody>${receipt.items.map(({ sku, actualQty }) => `<tr>
+              <td>${escapeHtml(sku)}</td>
+              <td>${escapeHtml(items.find((item) => item.sku === sku)?.name || "—")}</td>
+              <td class="num">${escapeHtml(actualQty)}</td>
+            </tr>`).join("")}</tbody>
+          </table></div>
+        </section>`;
+      showPage("return-detail");
+    }
+
+    function seedDemoReturnSourcePrices() {
+      const orderNos = new Set(demoSettlementReturns.filter((receipt) => receipt.received).map((receipt) => receipt.orderNo));
+      salesOrders.filter((order) => orderNos.has(order.orderNo) && isOnlineTransferPo(order)).forEach((order) => {
+        const recipients = order.recipients?.length ? order.recipients : [order.recipient];
+        for (const recipient of recipients) {
+          for (const item of recipient?.items || []) {
+            for (const line of [item, ...(item.exchangeItems || [])]) {
+              const original = order.items.find((source) => itemKey(source) === itemKey(line));
+              if (!original || hasLinePriceSnapshot(line) || storedUnitPrice(order, line) != null) continue;
+              saveLinePriceParts(line, linePriceParts(order, original), false, order);
+            }
+          }
+        }
+      });
+    }
+
+    function returnSettlementRemaining(returnNo, key, actualQty) {
+      const held = settlementRecords.filter((bill) => bill.qtyHeld).flatMap((bill) => bill.lines || [])
+        .filter((line) => line.returnNo === returnNo && line.key === key)
+        .reduce((qty, line) => qty + (Number(line.qty) || 0), 0);
+      return Math.max(0, actualQty - held);
+    }
+
+    function buildChannelBillReturnRows(channelName) {
+      return demoSettlementReturns.filter((receipt) => receipt.received).flatMap((receipt) => {
+        const order = salesOrders.find((item) => item.orderNo === receipt.orderNo && item.channelName === channelName);
+        if (!order) return [];
+        return receipt.items.flatMap(({ sku, actualQty }) => {
+          const item = settleSourceItems(order).find((line) => line.sku === sku);
+          if (!item) return [];
+          const key = itemKey(item);
+          const remain = returnSettlementRemaining(receipt.returnNo, key, actualQty);
+          if (!remain) return [];
+          return [{ id: `${receipt.returnNo}|${key}`, returnNo: receipt.returnNo, inboundAt: receipt.inboundAt,
+            orderNo: order.orderNo, shipNo: "", channelName, key, sku, name: item.name, gift: !!item.gift,
+            acceptQty: actualQty, remain, checked: false, settleQty: 0, remark: "" }];
+        });
+      });
     }
 
     function consignAcceptedShips(order) {
@@ -24164,67 +24539,79 @@
     }
 
     function channelBillRowMatchesFilter(row) {
+      const sku = ((document.getElementById("channelBillDraftSku") || {}).value || "").trim().toLowerCase();
+      const shippedFrom = (document.getElementById("channelBillDraftShippedFrom") || {}).value || "";
+      const shippedTo = (document.getElementById("channelBillDraftShippedTo") || {}).value || "";
+      if (sku && !String(row.sku || "").toLowerCase().includes(sku)) return false;
       if (channelBillIsShipFlow()) {
-        const sku = ((document.getElementById("channelBillDraftSku") || {}).value || "").trim().toLowerCase();
-        const orderFrom = (document.getElementById("channelBillDraftOrderFrom") || {}).value || "";
-        const orderTo = (document.getElementById("channelBillDraftOrderTo") || {}).value || "";
-        const shippedFrom = (document.getElementById("channelBillDraftShippedFrom") || {}).value || "";
-        const shippedTo = (document.getElementById("channelBillDraftShippedTo") || {}).value || "";
         if (channelBillPickOrders.length && !channelBillPickOrders.includes(row.orderNo)) return false;
         if (channelBillPickShips.length && !channelBillPickShips.includes(row.shipNo)) return false;
-        if (sku && !String(row.sku || "").toLowerCase().includes(sku)) return false;
-        if (orderFrom || orderTo) {
-          const order = salesOrders.find((item) => item.orderNo === row.orderNo);
-          if (!order || !inDateRange(order.createdAt, orderFrom, orderTo)) return false;
-        }
         if ((shippedFrom || shippedTo) && !channelBillRowInShippedRange(row, shippedFrom, shippedTo)) return false;
         return true;
       }
       const orderNo = ((document.getElementById("channelBillDraftOrderNo") || {}).value || "").trim().toLowerCase();
       const shipNo = ((document.getElementById("channelBillDraftShipNo") || {}).value || "").trim().toLowerCase();
-      const sku = ((document.getElementById("channelBillDraftSku") || {}).value || "").trim().toLowerCase();
-      const orderFrom = (document.getElementById("channelBillDraftOrderFrom") || {}).value || "";
-      const orderTo = (document.getElementById("channelBillDraftOrderTo") || {}).value || "";
-      const shippedFrom = (document.getElementById("channelBillDraftShippedFrom") || {}).value || "";
-      const shippedTo = (document.getElementById("channelBillDraftShippedTo") || {}).value || "";
       if (orderNo && !String(row.orderNo || "").toLowerCase().includes(orderNo)) return false;
-      if (sku && !String(row.sku || "").toLowerCase().includes(sku)) return false;
-      if ((orderFrom || orderTo) && !inDateRange(row.createdAt, orderFrom, orderTo)) return false;
       if ((shipNo || shippedFrom || shippedTo) && !consignDraftShipMatch(row, shipNo, shippedFrom, shippedTo)) return false;
       return true;
     }
 
     function channelBillVisibleRows() {
-      if (settleDetailMode === "view") return settleRows;
-      if (settleDetailMode === "preview") return settleRows.filter((row) => row.checked && row.settleQty > 0);
+      const shipmentRows = settleRows.filter((row) => !row.returnNo);
+      if (settleDetailMode === "view") return shipmentRows;
+      if (settleDetailMode === "preview") return shipmentRows.filter((row) => row.checked && row.settleQty > 0);
       if (channelBillWizard.on && settleDetailMode === "edit") {
-        const pinned = settleRows.filter((row) => row.checked);
+        const pinned = shipmentRows.filter((row) => row.checked);
         const pinnedIds = new Set(pinned.map((row) => row.id));
-        const rest = settleRows.filter((row) => !pinnedIds.has(row.id) && channelBillRowMatchesFilter(row));
+        const rest = shipmentRows.filter((row) => !pinnedIds.has(row.id) && channelBillRowMatchesFilter(row));
         return pinned.concat(rest);
       }
       if (channelBillIsShipFlow()) {
         if (!channelBillApplied) return [];
-        return settleRows.filter((row) => channelBillRowMatchesFilter(row));
+        return shipmentRows.filter((row) => channelBillRowMatchesFilter(row));
       }
       if (!channelBillApplied) return [];
-      return settleRows.filter((row) => channelBillRowMatchesFilter(row));
+      return shipmentRows.filter((row) => channelBillRowMatchesFilter(row));
+    }
+
+    const channelBillReturnPicks = { returnOrder: [], returnNo: [] };
+    let channelBillAppliedReturnFilter = null;
+
+    function channelBillReturnMatchesFilter(row, filter) {
+      if (!filter) return true;
+      const { orders, numbers, sku, from, to } = filter;
+      return (!orders.length || orders.includes(row.orderNo))
+        && (!numbers.length || numbers.includes(row.returnNo))
+        && (!sku || String(row.sku || "").toLowerCase().includes(sku))
+        && (!(from || to) || inDateRange(row.inboundAt, from, to));
+    }
+
+    function channelBillVisibleReturnRows() {
+      const returns = settleRows.filter((row) => row.returnNo);
+      if (settleDetailMode === "view") return returns;
+      return returns.filter((row) => row.checked).concat(
+        returns.filter((row) => !row.checked && channelBillReturnMatchesFilter(row, channelBillAppliedReturnFilter)));
+    }
+
+    function channelBillReturnSelectionRows(visibleRows) {
+      const returnNos = new Set(visibleRows.map((row) => row.returnNo));
+      return settleRows.filter((row) => returnNos.has(row.returnNo));
     }
 
     function channelBillGroupsOf(rows) {
       const map = new Map();
       rows.forEach((row) => {
         const key = channelBillGroupKey(row);
-        if (!map.has(key)) map.set(key, { key, orderNo: row.orderNo || "", shipNo: row.shipNo || "", rows: [] });
+        if (!map.has(key)) map.set(key, { key, orderNo: row.orderNo || "", shipNo: row.shipNo || "",
+          returnNo: row.returnNo, time: row.returnNo ? row.inboundAt : channelBillShipTime(row), rows: [] });
         map.get(key).rows.push(row);
       });
       return [...map.values()];
     }
 
     function channelBillColCount() {
-      if (channelBillGroupMode()) return settleDetailMode === "view" ? 9 : 10;
-      if (channelBillIsShipFlow() && settleDetailMode === "preview") return 10;
-      return 11;
+      if (channelBillGroupMode()) return settleDetailMode === "view" ? 10 : 11;
+      return 12;
     }
 
     function channelBillEmptyText() {
@@ -24240,23 +24627,26 @@
       return `<a class="link" href="?ship=${encodeURIComponent(no)}&mode=view" target="_blank" rel="noopener" data-ship-view="1">${escapeHtml(no)}</a>`;
     }
 
+    function channelBillReturnLink(returnNo) {
+      return `<a class="link" href="?return=${encodeURIComponent(returnNo)}" target="_blank" rel="noopener">${escapeHtml(returnNo)}</a>`;
+    }
+
     function channelBillMultiOptions(kind) {
-      const seen = new Set();
-      const list = [];
-      settleRows.forEach((row) => {
-        const value = kind === "order" ? String(row.orderNo || "") : String(row.shipNo || "");
-        if (!value || seen.has(value)) return;
-        seen.add(value);
-        list.push(value);
-      });
-      list.sort();
-      return list;
+      const returns = kind === "returnOrder" || kind === "returnNo";
+      const field = kind === "ship" ? "shipNo" : kind === "returnNo" ? "returnNo" : "orderNo";
+      const values = settleRows.filter((row) => Boolean(row.returnNo) === returns).map((row) => row[field]).filter(Boolean);
+      return [...new Set(values)].sort();
+    }
+
+    function channelBillPicks(kind) {
+      if (kind === "order") return channelBillPickOrders;
+      if (kind === "ship") return channelBillPickShips;
+      return channelBillReturnPicks[kind];
     }
 
     function refreshChannelBillMultiLabels() {
-      [["order", channelBillPickOrders], ["ship", channelBillPickShips]].forEach(([kind, list]) => {
-        const btn = document.querySelector(`[data-bill-multi-btn="${kind}"]`);
-        if (!btn) return;
+      document.querySelectorAll("#channelBillCreateFrame [data-bill-multi-btn]").forEach((btn) => {
+        const list = channelBillPicks(btn.dataset.billMultiBtn);
         btn.textContent = !list.length ? "請選擇" : (list.length === 1 ? list[0] : `已選 ${list.length} 筆`);
       });
     }
@@ -24265,7 +24655,7 @@
       const listEl = document.querySelector(`[data-bill-multi-list="${kind}"]`);
       if (!listEl) return;
       const q = ((document.querySelector(`[data-bill-multi-q="${kind}"]`) || {}).value || "").trim().toLowerCase();
-      const picked = new Set(kind === "order" ? channelBillPickOrders : channelBillPickShips);
+      const picked = new Set(channelBillPicks(kind));
       const options = channelBillMultiOptions(kind).filter((value) => !q || value.toLowerCase().includes(q));
       listEl.innerHTML = options.length
         ? options.map((value) => `<label class="bill-multi-opt"><input type="checkbox" data-bill-multi-pick="${kind}" value="${escapeHtml(value)}"${picked.has(value) ? " checked" : ""} /><span>${escapeHtml(value)}</span></label>`).join("")
@@ -24273,7 +24663,7 @@
     }
 
     function setChannelBillPick(kind, value, on) {
-      const list = kind === "order" ? channelBillPickOrders : channelBillPickShips;
+      const list = channelBillPicks(kind);
       const index = list.indexOf(value);
       if (on && index < 0) list.push(value);
       if (!on && index >= 0) list.splice(index, 1);
@@ -24284,14 +24674,23 @@
       channelBillApplied = true;
       channelBillPickOrders = [];
       channelBillPickShips = [];
-      ["channelBillDraftOrderNo", "channelBillDraftShipNo", "channelBillDraftSku", "channelBillDraftOrderFrom", "channelBillDraftOrderTo", "channelBillDraftShippedFrom", "channelBillDraftShippedTo"].forEach((id) => {
+      ["channelBillDraftOrderNo", "channelBillDraftShipNo", "channelBillDraftSku", "channelBillDraftShippedFrom", "channelBillDraftShippedTo"].forEach((id) => {
         const el = document.getElementById(id);
         if (el) el.value = "";
       });
-      document.querySelectorAll("[data-bill-multi-q]").forEach((el) => { el.value = ""; });
-      document.querySelectorAll("[data-bill-multi-panel]").forEach((el) => el.classList.add("hidden"));
+      document.querySelectorAll("#channelBillDraftFilter [data-bill-multi-q]").forEach((el) => { el.value = ""; });
+      document.querySelectorAll("#channelBillDraftFilter [data-bill-multi-panel]").forEach((el) => el.classList.add("hidden"));
       refreshChannelBillMultiLabels();
-      channelBillExpanded = new Set();
+    }
+
+    function resetChannelBillReturnFilter() {
+      const form = document.getElementById("channelBillReturnFilter");
+      form.reset();
+      form.querySelectorAll("[data-bill-multi-panel]").forEach((panel) => panel.classList.add("hidden"));
+      channelBillReturnPicks.returnOrder.length = 0;
+      channelBillReturnPicks.returnNo.length = 0;
+      channelBillAppliedReturnFilter = null;
+      refreshChannelBillMultiLabels();
     }
 
     function expandAllChannelBillGroups() {
@@ -24303,20 +24702,19 @@
       const grouped = channelBillIsShipFlow() && editing;
       const consign = editing && channelBillWizard.flow === "寄倉";
       document.getElementById("channelBillSkuField")?.classList.toggle("hidden", !editing);
-      document.getElementById("channelBillOrderDateField")?.classList.toggle("hidden", !(grouped || consign));
       document.getElementById("channelBillShippedDateField")?.classList.toggle("hidden", !(grouped || consign));
       const note = document.getElementById("channelBillFilterNote");
       if (note) {
         note.classList.toggle("hidden", !(grouped || consign));
         if (consign) {
-          note.textContent = "進頁就列出此通路全部可結商品。套用後，客戶訂單編號、出貨單編號、SKU、客戶訂單建立時間、實際出貨時間要同時符合；日期沒填則不限該日期。清除篩選後回到全部。已勾選的商品留在表格最上方。";
+          note.textContent = "進頁就列出此通路全部可結商品。套用後，已填的篩選條件須同時符合。已勾選的商品留在表格最上方。";
         } else if (grouped) {
-          note.textContent = "進頁就列出此通路全部可結出貨單，品項預設收合。套用後，客戶訂單編號、出貨單編號、SKU、客戶訂單建立時間、實際出貨時間要同時符合；沒填的不限制。清除篩選後回到全部。已勾選的品項留在表格最上方。";
+          note.textContent = "進頁就列出此通路全部可結出貨單，品項預設收合。套用後，已填的篩選條件須同時符合。已勾選的品項留在表格最上方。";
         }
       }
-      document.querySelectorAll(".bill-filter-text").forEach((el) => el.classList.toggle("hidden", grouped));
-      document.querySelectorAll(".bill-multi").forEach((el) => el.classList.toggle("hidden", !grouped));
-      if (!grouped) document.querySelectorAll("[data-bill-multi-panel]").forEach((el) => el.classList.add("hidden"));
+      document.querySelectorAll("#channelBillDraftFilter .bill-filter-text").forEach((el) => el.classList.toggle("hidden", grouped));
+      document.querySelectorAll("#channelBillDraftFilter .bill-multi").forEach((el) => el.classList.toggle("hidden", !grouped));
+      if (!grouped) document.querySelectorAll("#channelBillDraftFilter [data-bill-multi-panel]").forEach((el) => el.classList.add("hidden"));
       refreshChannelBillMultiLabels();
     }
 
@@ -24337,29 +24735,66 @@
       renderChannelBillPreview();
     }
 
+    function channelBillSummaryCardsHtml(rows) {
+      const currency = channelBillContractCurrency();
+      const amount = channelBillTotal(rows);
+      const qty = { shipped: 0, returned: 0 };
+      for (const row of rows) {
+        qty[row.returnNo ? "returned" : "shipped"] += Number(row.settleQty) || 0;
+      }
+      return `<div class="bill-preview-totals">
+        <div class="bill-total">
+          <span class="bill-total-label">本次總結算金額（${escapeHtml(currency)}）</span>
+          <span class="bill-total-num" data-amount-sign="${settlementAmountSign(amount)}">${escapeHtml(currencyMoneyText(amount, currency))}</span>
+        </div>
+        <div class="bill-total">
+          <span class="bill-total-label">本次總結算數</span>
+          <div class="bill-total-num bill-quantity-breakdown">
+            <span class="bill-quantity-shipment">出貨/${escapeHtml(qty.shipped.toLocaleString("zh-TW"))}<small class="bill-quantity-unit">(pcs)</small></span>
+            <span class="bill-quantity-return">退貨/${escapeHtml(qty.returned.toLocaleString("zh-TW"))}<small class="bill-quantity-unit">(pcs)</small></span>
+          </div>
+        </div>
+      </div>${channelBillConversionHtml(rows)}`;
+    }
+
     function renderChannelBillSummary() {
+      document.getElementById("channelBillExportSelected").disabled = !settleRows.some((row) => row.checked);
       const summary = document.getElementById("channelSettleDetailSummary");
       if (!summary) return;
       if (isSettleDetailReadonly() && settleDetailMode === "view") {
-        const amount = channelBillTotal(settleRows);
-        summary.innerHTML = `<div class="bill-total"><span class="bill-total-label">本次總結算金額（${escapeHtml(channelBillContractCurrency())}）</span><span class="bill-total-num">${escapeHtml(currencyMoneyText(amount, channelBillContractCurrency()))}</span></div>${channelBillConversionHtml(settleDetailMode === "view" ? settleRows : settleSelectedRows())}`;
+        summary.innerHTML = channelBillSummaryCardsHtml(settleRows);
         return;
       }
       if (settleDetailMode === "preview") {
-        const selected = settleSelectedRows();
-        const amount = channelBillTotal(selected);
-        summary.innerHTML = `<div class="bill-total"><span class="bill-total-label">本次總結算金額（${escapeHtml(channelBillContractCurrency())}）</span><span class="bill-total-num">${escapeHtml(currencyMoneyText(amount, channelBillContractCurrency()))}</span></div>${channelBillConversionHtml(settleDetailMode === "view" ? settleRows : settleSelectedRows())}`;
+        summary.innerHTML = channelBillSummaryCardsHtml(settleSelectedRows());
         return;
       }
       if (channelBillWizard.on) {
         const selected = settleSelectedRows();
         const amount = channelBillTotal(selected);
         summary.innerHTML = selected.length
-          ? `已勾選 <strong>${selected.length}</strong> 筆，本次結算金額合計（${channelBillTaxLabel()}／${escapeHtml(channelBillContractCurrency())}） <strong>${escapeHtml(currencyMoneyText(amount, channelBillContractCurrency()))}</strong>`
+          ? `已勾選 <strong>${selected.length}</strong> 筆，本次結算金額合計（${channelBillTaxLabel()}／${escapeHtml(channelBillContractCurrency())}） <strong>${settlementAmountHtml(amount, currencyMoneyText(amount, channelBillContractCurrency()))}</strong>`
           : "";
         return;
       }
       summary.innerHTML = "";
+    }
+
+    function channelBillGroupedHeadHtml(returns, readonly) {
+      const checkId = returns ? "channelBillReturnCheckAll" : "channelSettleDetailCheckAll";
+      return `<tr>
+        <th class="col-expand"></th>
+        ${readonly ? "" : `<th class="col-check"><input type="checkbox" id="${checkId}" aria-label="${returns ? "全選退貨單" : "全選出貨單"}" /></th>`}
+        <th>客戶訂單編號</th>
+        <th>${returns ? "退貨單編號" : "出貨單編號"}</th>
+        <th>${returns ? "實際入庫時間" : "實際出貨時間"}</th>
+        <th class="num">${returns ? "實際退貨數量" : "實際驗收數量"}</th>
+        <th class="num">本次結算數量</th>
+        <th class="num">本次結算金額</th>
+        <th class="num">剩餘可結數量</th>
+        <th class="num">剩餘可結金額</th>
+        <th>備註</th>
+      </tr>`;
     }
 
     function renderChannelBillHead() {
@@ -24367,37 +24802,13 @@
       const table = document.getElementById("channelSettleDetailTable");
       if (table) table.classList.toggle("is-grouped", channelBillGroupMode());
       if (!head) return;
-      if (channelBillGroupMode() && settleDetailMode === "view") {
-        head.innerHTML = `<tr>
-          <th class="col-expand"></th>
-          <th>客戶訂單編號</th>
-          <th>出貨單編號</th>
-          <th class="num">實際驗收數量</th>
-          <th class="num">本次結算數量</th>
-          <th class="num">本次結算金額</th>
-          <th class="num">剩餘可結數量</th>
-          <th class="num">剩餘可結金額</th>
-          <th>備註</th>
-        </tr>`;
-        return;
-      }
       if (channelBillGroupMode()) {
-        head.innerHTML = `<tr>
-          <th class="col-expand"></th>
-          <th class="col-check"><input type="checkbox" id="channelSettleDetailCheckAll" aria-label="全選" /></th>
-          <th>客戶訂單編號</th>
-          <th>出貨單編號</th>
-          <th class="num">實際驗收數量</th>
-          <th class="num">本次結算數量</th>
-          <th class="num">本次結算金額</th>
-          <th class="num">剩餘可結數量</th>
-          <th class="num">剩餘可結金額</th>
-          <th>備註</th>
-        </tr>`;
+        head.innerHTML = channelBillGroupedHeadHtml(false, settleDetailMode === "view");
         return;
       }
       if (channelBillIsShipFlow() && settleDetailMode === "preview") {
         head.innerHTML = `<tr>
+          <th>來源類型</th>
           <th>客戶訂單編號</th>
           <th>出貨單編號</th>
           <th>SKU</th>
@@ -24415,6 +24826,7 @@
         <th class="col-check"><input type="checkbox" id="channelSettleDetailCheckAll" aria-label="全選" /></th>
         <th>客戶訂單編號</th>
         <th>出貨單編號</th>
+        <th>實際出貨時間</th>
         <th>SKU</th>
         <th>商品名稱</th>
         <th class="num">實際驗收數量</th>
@@ -24426,8 +24838,8 @@
       </tr>`;
     }
 
-    function syncChannelBillCheckAll(data) {
-      const all = document.getElementById("channelSettleDetailCheckAll");
+    function syncChannelBillCheckAll(data, id = "channelSettleDetailCheckAll") {
+      const all = document.getElementById(id);
       if (!all) return;
       const readonly = isSettleDetailReadonly();
       const settleable = data.filter((row) => row.remain > 0);
@@ -24438,9 +24850,9 @@
     }
 
     function syncChannelBillParentChecks() {
-      document.querySelectorAll("#channelSettleDetailBody [data-bill-group-check]").forEach((box) => {
+      document.querySelectorAll("#channelBillCreateFrame [data-bill-group-check]").forEach((box) => {
         const key = box.dataset.billGroupCheck;
-        const kids = settleRows.filter((row) => channelBillGroupKey(row) === key && channelBillVisibleRows().includes(row));
+        const kids = settleRows.filter((row) => channelBillGroupKey(row) === key);
         const settleable = kids.filter((row) => row.remain > 0);
         const checked = settleable.filter((row) => row.checked);
         box.checked = settleable.length > 0 && checked.length === settleable.length;
@@ -24475,11 +24887,12 @@
           ${checkCell}
           <td class="bill-indent"></td>
           <td class="bill-child-main"><span class="bill-sku">${escapeHtml(row.sku || "—")}</span><span class="bill-name">${escapeHtml(row.name || "—")}</span></td>
+          <td></td>
           <td class="num">${escapeHtml(row.acceptQty)}</td>
           ${qtyCell}
-          <td class="num" data-cell="settleAmt">${escapeHtml(accMoney(channelBillLineTaxed(row, qty)))}</td>
+          <td class="num" data-cell="settleAmt">${settlementAmountHtml(channelBillLineTaxed(row, qty))}</td>
           <td class="num" data-cell="remainQty">${escapeHtml(remainQty)}</td>
-          <td class="num" data-cell="remainAmt">${escapeHtml(accMoney(channelBillLineTaxed(row, remainQty)))}</td>
+          <td class="num" data-cell="remainAmt">${settlementAmountHtml(channelBillLineTaxed(row, remainQty))}</td>
           ${remarkCell}
         </tr>`;
     }
@@ -24499,21 +24912,22 @@
         const parentRemark = channelBillParentRemark(group);
         const checkCell = readonly
           ? ""
-          : `<td class="col-check"><input type="checkbox" data-bill-group-check="${escapeHtml(group.key)}" aria-label="選取出貨單商品"${allOn ? " checked" : ""} /></td>`;
+          : `<td class="col-check"><input type="checkbox" data-bill-group-check="${escapeHtml(group.key)}" aria-label="選取${group.returnNo ? "退貨" : "出貨"}單所有品項"${allOn ? " checked" : ""} /></td>`;
         const remarkCell = readonly
           ? `<td>${parentRemark ? escapeHtml(parentRemark) : "—"}</td>`
           : `<td><input type="text" maxlength="${SETTLE_REMARK_MAX}" data-bill-group-remark="${escapeHtml(group.key)}" value="${escapeHtml(parentRemark)}" placeholder="最多 ${SETTLE_REMARK_MAX} 字" /></td>`;
         const parent = `
           <tr class="bill-parent" data-bill-parent="${escapeHtml(group.key)}">
-            <td class="col-expand"><button type="button" class="bill-expand${open ? " is-open" : ""}" data-bill-toggle="${escapeHtml(group.key)}" aria-expanded="${open ? "true" : "false"}" aria-label="展開出貨商品"><svg viewBox="0 0 12 12" aria-hidden="true"><path fill="currentColor" d="M4.5 2.5 8 6 4.5 9.5"/></svg></button></td>
+            <td class="col-expand"><button type="button" class="bill-expand${open ? " is-open" : ""}" data-bill-toggle="${escapeHtml(group.key)}" aria-expanded="${open ? "true" : "false"}" aria-label="${open ? "收合" : "展開"}商品"><svg viewBox="0 0 12 12" aria-hidden="true"><path fill="currentColor" d="M4.5 2.5 8 6 4.5 9.5"/></svg></button></td>
             ${checkCell}
             <td>${escapeHtml(group.orderNo || "—")}</td>
-            <td>${channelBillShipLink(group.shipNo)}</td>
+            <td>${group.returnNo ? channelBillReturnLink(group.returnNo) : channelBillShipLink(group.shipNo)}</td>
+            <td>${escapeHtml(group.time || "—")}</td>
             <td class="num" data-cell="accept">${escapeHtml(accept)}</td>
             <td class="num" data-cell="settleQty">${escapeHtml(qty)}</td>
-            <td class="num" data-cell="settleAmt">${escapeHtml(accMoney(amount))}</td>
+            <td class="num" data-cell="settleAmt">${settlementAmountHtml(amount)}</td>
             <td class="num" data-cell="remainQty">${escapeHtml(remainQty)}</td>
-            <td class="num" data-cell="remainAmt">${escapeHtml(accMoney(remainAmt))}</td>
+            <td class="num" data-cell="remainAmt">${settlementAmountHtml(remainAmt)}</td>
             ${remarkCell}
           </tr>`;
         if (!open) return parent;
@@ -24527,15 +24941,16 @@
       const remark = normalizeSettleRemark(row.remark);
       return `
         <tr data-settle-id="${escapeHtml(row.id)}">
+          <td>${row.returnNo ? "退貨單" : "出貨單"}</td>
           <td>${escapeHtml(row.orderNo || "—")}</td>
-          <td>${channelBillShipLink(row.shipNo)}</td>
+          <td>${row.returnNo ? channelBillReturnLink(row.returnNo) : channelBillShipLink(row.shipNo)}</td>
           <td>${escapeHtml(row.sku || "—")}</td>
           <td>${escapeHtml(row.name || "—")}</td>
           <td class="num">${escapeHtml(row.acceptQty)}</td>
-          <td class="num">${escapeHtml(qty)}</td>
-          <td class="num" data-cell="settleAmt">${escapeHtml(accMoney(channelBillLineTaxed(row, qty)))}</td>
+          <td class="num">${escapeHtml(settlementSignedQty(row, qty))}</td>
+          <td class="num" data-cell="settleAmt">${settlementAmountHtml(channelBillLineTaxed(row, qty))}</td>
           <td class="num" data-cell="remainQty">${escapeHtml(remainQty)}</td>
-          <td class="num" data-cell="remainAmt">${escapeHtml(accMoney(channelBillLineTaxed(row, remainQty)))}</td>
+          <td class="num" data-cell="remainAmt">${settlementAmountHtml(channelBillLineTaxed(row, remainQty))}</td>
           <td>${remark ? escapeHtml(remark) : "—"}</td>
         </tr>`;
     }
@@ -24558,19 +24973,21 @@
           <td class="col-check"><input type="checkbox" data-settle-check="1"${row.checked ? " checked" : ""}${canFill ? "" : " disabled"} /></td>
           <td>${escapeHtml(row.orderNo || "—")}</td>
           <td>${channelBillShipLink(row.shipNo)}</td>
+          <td>${escapeHtml(channelBillShipTime(row) || "—")}</td>
           <td>${escapeHtml(row.sku || "—")}</td>
           <td>${escapeHtml(row.name || "—")}</td>
           <td class="num">${dashMetrics ? "—" : escapeHtml(row.acceptQty)}</td>
           ${qtyCell}
-          <td class="num" data-cell="settleAmt">${escapeHtml(accMoney(channelBillLineTaxed(row, qty)))}</td>
+          <td class="num" data-cell="settleAmt">${settlementAmountHtml(channelBillLineTaxed(row, qty))}</td>
           <td class="num" data-cell="remainQty">${dashMetrics ? "—" : escapeHtml(remainQty)}</td>
-          <td class="num" data-cell="remainAmt">${dashMetrics ? "—" : escapeHtml(accMoney(channelBillLineTaxed(row, remainQty)))}</td>
+          <td class="num" data-cell="remainAmt">${dashMetrics ? "—" : settlementAmountHtml(channelBillLineTaxed(row, remainQty))}</td>
           ${remarkCell}
         </tr>`;
     }
 
     function paintChannelBillLine(row) {
-      const tr = [...document.querySelectorAll("#channelSettleDetailBody tr[data-settle-id]")].find((el) => el.dataset.settleId === row.id);
+      const table = document.getElementById(row.returnNo ? "channelBillReturnBody" : "channelSettleDetailBody");
+      const tr = [...table.querySelectorAll("tr[data-settle-id]")].find((el) => el.dataset.settleId === row.id);
       if (!tr) {
         renderChannelBillDraft();
         return;
@@ -24580,14 +24997,15 @@
       const amt = tr.querySelector("[data-cell='settleAmt']");
       const rq = tr.querySelector("[data-cell='remainQty']");
       const ra = tr.querySelector("[data-cell='remainAmt']");
-      if (amt) amt.textContent = accMoney(channelBillLineTaxed(row, qty));
+      updateSettlementAmount(amt, channelBillLineTaxed(row, qty));
       if (rq) rq.textContent = String(remainQty);
-      if (ra) ra.textContent = accMoney(channelBillLineTaxed(row, remainQty));
-      if (channelBillGroupMode()) {
+      updateSettlementAmount(ra, channelBillLineTaxed(row, remainQty));
+      if (row.returnNo || channelBillGroupMode()) {
         const key = channelBillGroupKey(row);
-        const parent = [...document.querySelectorAll("#channelSettleDetailBody tr[data-bill-parent]")].find((el) => el.dataset.billParent === key);
+        const parent = [...table.querySelectorAll("tr[data-bill-parent]")].find((el) => el.dataset.billParent === key);
         if (parent) {
-          const kids = channelBillVisibleRows().filter((item) => channelBillGroupKey(item) === key);
+          const visible = row.returnNo ? channelBillVisibleReturnRows() : channelBillVisibleRows();
+          const kids = visible.filter((item) => channelBillGroupKey(item) === key);
           const shownQty = kids.reduce((sum, item) => sum + channelBillShownQty(item), 0);
           const amount = kids.reduce((sum, item) => sum + channelBillLineTaxed(item, channelBillShownQty(item)), 0);
           const shownRemain = kids.reduce((sum, item) => sum + channelBillShownRemain(item), 0);
@@ -24597,9 +25015,9 @@
             if (el) el.textContent = text;
           };
           setCell("settleQty", String(shownQty));
-          setCell("settleAmt", accMoney(amount));
+          updateSettlementAmount(parent.querySelector("[data-cell='settleAmt']"), amount);
           setCell("remainQty", String(shownRemain));
-          setCell("remainAmt", accMoney(remainAmt));
+          updateSettlementAmount(parent.querySelector("[data-cell='remainAmt']"), remainAmt);
         }
         syncChannelBillParentChecks();
       }
@@ -24622,21 +25040,38 @@
           body.innerHTML = `<tr class="empty-row"><td colspan="${channelBillColCount()}">${channelBillEmptyText()}</td></tr>`;
         } else if (grouped) {
           body.innerHTML = channelBillGroupedRowsHtml(channelBillGroupsOf(data));
-          syncChannelBillParentChecks();
         } else if (channelBillIsShipFlow() && settleDetailMode === "preview") {
           body.innerHTML = data.map((row) => channelBillPreviewRowHtml(row)).join("");
         } else {
           body.innerHTML = data.map((row) => channelBillFlatRowHtml(row)).join("");
         }
       }
+      renderChannelBillReturns();
+      syncChannelBillParentChecks();
       renderChannelBillPreview();
+    }
+
+    function renderChannelBillReturns() {
+      const editing = channelBillWizard.on && settleDetailMode === "edit";
+      const viewing = settleDetailMode === "view";
+      const visibleRows = channelBillVisibleReturnRows();
+      const groups = channelBillGroupsOf(visibleRows);
+      document.getElementById("channelBillShipTitle").classList.toggle("hidden", !editing && !viewing);
+      document.getElementById("channelBillReturnSection").classList.toggle("hidden", !editing && !(viewing && groups.length));
+      document.getElementById("channelBillReturnFilter").classList.toggle("hidden", !editing);
+      document.getElementById("channelBillReturnTotal").textContent = String(groups.length);
+      document.getElementById("channelBillReturnHead").innerHTML = channelBillGroupedHeadHtml(true, !editing);
+      if (editing) syncChannelBillCheckAll(channelBillReturnSelectionRows(visibleRows), "channelBillReturnCheckAll");
+      document.getElementById("channelBillReturnBody").innerHTML = groups.length
+        ? channelBillGroupedRowsHtml(groups)
+        : `<tr class="empty-row"><td colspan="${editing ? 11 : 10}">查無可結算退貨單</td></tr>`;
     }
 
     function openChannelBillCreateModal() {
       const select = document.getElementById("channelBillChannel");
       const names = Object.keys(channelProfiles).sort();
       select.innerHTML = `<option value="">請選擇</option>` + names
-        .map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}${isSystemInvoiceChannel(name) ? "（系統待開發票）" : ""}</option>`).join("");
+        .map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join("");
       document.getElementById("channelBillFlow").value = "";
       fillSettleYearSelect(document.getElementById("channelBillSettleYear"));
       const monthSelect = document.getElementById("channelBillSettleMonth");
@@ -24653,12 +25088,8 @@
       document.getElementById("channelBillFlow").value = name ? channelAcceptFlow(name) : "";
     }
 
-    function channelBillCheckedShipCount() {
-      const ships = new Set();
-      settleRows.forEach((row) => {
-        if (row.checked && row.shipNo) ships.add(row.shipNo);
-      });
-      return ships.size;
+    function channelBillHasSelection() {
+      return settleRows.some((row) => row.checked);
     }
 
     function channelBillExportDeclEditing() {
@@ -24691,17 +25122,17 @@
       const viewFile = channelBillViewExportFile();
       const previewFile = channelBillPreviewExportFile();
       const hasFile = editing ? exportDeclReady(channelBillExportDecl) : !!(viewFile || previewFile);
-      const canChange = editing && channelBillCheckedShipCount() > 0;
+      const canChange = editing && channelBillHasSelection();
       btn.classList.toggle("hidden", !editing);
       btn.classList.toggle("btn-primary", !hasFile);
-      btn.textContent = hasFile ? "修改出口報單／匯率" : "上傳出口報單";
+      btn.textContent = channelBillContractCurrency() !== "TWD" || hasFile ? "設定出口報單／匯率" : "上傳出口報單";
       btn.disabled = !canChange;
-      btn.title = canChange ? "" : "請先勾選出貨單";
+      btn.title = canChange ? "" : "請先勾選出貨單或退貨單";
       viewBtn.classList.toggle("hidden", !hasFile);
       viewBtn.disabled = !hasFile;
       delBtn.classList.toggle("hidden", !(editing && hasFile));
       delBtn.disabled = !(editing && hasFile && canChange);
-      delBtn.title = canChange ? "" : "請先勾選出貨單";
+      delBtn.title = canChange ? "" : "請先勾選出貨單或退貨單";
       const actions = document.getElementById("channelSettleDetailActions");
       const importBtn = document.getElementById("channelSettleImportBtn");
       if (settleDetailMode === "preview") {
@@ -24719,10 +25150,11 @@
     }
 
     function openChannelBillExportDeclPicker() {
-      if (!channelBillExportDeclEditing() || channelBillCheckedShipCount() < 1) return;
+      if (!channelBillExportDeclEditing() || !channelBillHasSelection()) return;
       const currency = channelBillContractCurrency();
       const input = document.getElementById("exportDeclFileInput");
       input.value = "";
+      document.getElementById("channelBillExportDeclTitle").textContent = currency === "TWD" ? "匯入出口報單" : "設定出口報單／匯率";
       document.getElementById("channelBillExportCurrency").value = currency;
       document.getElementById("channelBillExportRateBase").textContent = "1 " + currency + " ＝";
       const rate = document.getElementById("channelBillExportRate");
@@ -24755,7 +25187,7 @@
       if (!Number.isFinite(rate) || rate <= 0) return { error: "請填寫大於 0 的有效匯率" };
       if (files.length > 1) return { error: "一張結帳單僅可匯入一份出口報單" };
       const file = files[0];
-      if (!file && !exportDeclReady(existing)) return { error: "請選擇出口報單" };
+      if (!file && currency === "TWD" && !exportDeclReady(existing)) return { error: "請選擇出口報單" };
       if (file) {
         const extension = /\.(pdf|png|jpe?g|webp|gif)$/i.test(file.name || "");
         const mime = /^(application\/pdf|image\/(png|jpe?g|webp|gif))$/i.test(file.type || "");
@@ -24767,7 +25199,7 @@
 
     function confirmChannelBillExportDecl(event) {
       event.preventDefault();
-      if (channelBillDeclReading || !channelBillExportDeclEditing() || channelBillCheckedShipCount() < 1) return;
+      if (channelBillDeclReading || !channelBillExportDeclEditing() || !channelBillHasSelection()) return;
       const currency = channelBillContractCurrency();
       const result = validateChannelBillDeclInput(currency,
         document.getElementById("channelBillExportRate").value,
@@ -24809,10 +25241,9 @@
     }
 
     function deleteChannelBillExportDecl() {
-      if (!channelBillExportDeclEditing() || channelBillCheckedShipCount() < 1 || !exportDeclReady(channelBillExportDecl)) return;
+      if (!channelBillExportDeclEditing() || !channelBillHasSelection() || !exportDeclReady(channelBillExportDecl)) return;
       if (!confirm("確定刪除已上傳的出口報單？")) return;
       channelBillExportDecl = null;
-      channelBillExchangeRate = channelBillContractCurrency() === "TWD" ? 1 : null;
       onChannelBillDeclarationChanged();
     }
 
@@ -24868,6 +25299,8 @@
         id: row.id,
         orderNo: row.orderNo,
         shipNo: row.shipNo,
+        returnNo: row.returnNo,
+        inboundAt: row.inboundAt,
         sku: row.sku,
         name: row.name,
         acceptQty: row.acceptQty,
@@ -24903,15 +25336,10 @@
       const summary = document.getElementById("channelBillPreviewSummary");
       const data = channelBillPreviewSnapshot;
       if (total) total.textContent = String(data.length);
-      if (summary) {
-        const amount = channelBillTotal(data);
-        summary.innerHTML = data.length
-          ? `<div class="bill-total"><span class="bill-total-label">本次總結算金額（${escapeHtml(channelBillContractCurrency())}）</span><span class="bill-total-num">${escapeHtml(currencyMoneyText(amount, channelBillContractCurrency()))}</span></div>${channelBillConversionHtml(data)}`
-          : "";
-      }
+      if (summary) summary.innerHTML = data.length ? channelBillSummaryCardsHtml(data) : "";
       if (!body) return;
       if (!data.length) {
-        body.innerHTML = `<tr class="empty-row"><td colspan="10">尚未選擇結算品項</td></tr>`;
+        body.innerHTML = `<tr class="empty-row"><td colspan="11">尚未選擇結算品項</td></tr>`;
         return;
       }
       body.innerHTML = data.map((row) => channelBillPreviewRowHtml(row)).join("");
@@ -24970,12 +25398,6 @@
         alert(`${bad.orderNo} / ${bad.sku} 的本次結算數量須為大於 0、且不超過可結上限的整數`);
         return;
       }
-      const amount = channelBillTotal(selected);
-      if (!Number.isFinite(amount) || amount <= 0) {
-        invalidateChannelBillPreview();
-        alert("本次總結算金額須大於 0");
-        return;
-      }
       const snapshot = selected.map(cloneChannelBillPreviewRow);
       if (!persistChannelBillPreview(snapshot)) {
         invalidateChannelBillPreview();
@@ -25009,7 +25431,9 @@
       settleRows = buildChannelBillDraftRows(channelName, flow);
       channelBillPreviewReady = false;
       channelBillPreviewSnapshot = [];
+      channelBillExpanded = new Set(settleRows.filter((row) => row.returnNo).map(channelBillGroupKey));
       resetChannelBillDraftFilter();
+      resetChannelBillReturnFilter();
       const monthly = isMonthlySettleChannel(channelName);
       document.getElementById("channelSettleDetailTitle").textContent = "建立結帳單";
       document.getElementById("channelSettleDetailMeta").textContent =
@@ -25032,10 +25456,12 @@
       const shipFlow = channelBillWizard.flow === "買斷" || channelBillWizard.flow === "轉單";
       const orderCache = new Map();
       settleRows = (bill.lines || []).map((line, index) => {
-        let acceptQty = Number(line.qty) || 0;
+        let acceptQty = line.actualReturnQty ?? (Number(line.qty) || 0);
         let remain = 0;
         let shipNo = line.shipNo || "";
-        if (shipFlow) {
+        if (line.returnNo) {
+          remain = returnSettlementRemaining(line.returnNo, line.key, acceptQty);
+        } else if (shipFlow) {
           const orderNo = line.orderNo || "";
           if (!orderCache.has(orderNo)) orderCache.set(orderNo, salesOrders.find((item) => item.orderNo === orderNo) || null);
           const order = orderCache.get(orderNo);
@@ -25053,6 +25479,8 @@
           id: `${bill.id}|${index}`,
           orderNo: line.orderNo || "",
           shipNo,
+          returnNo: line.returnNo,
+          inboundAt: line.inboundAt,
           channelName: line.channelName || bill.channelName || "",
           key: line.key || "",
           sku: line.sku || "",
@@ -25087,7 +25515,8 @@
       }
       const bad = selected.find((row) => {
         const qty = Number(row.settleQty);
-        return !Number.isInteger(qty) || qty <= 0 || qty > row.remain;
+        const remain = row.returnNo ? returnSettlementRemaining(row.returnNo, row.key, row.acceptQty) : row.remain;
+        return !Number.isInteger(qty) || qty <= 0 || qty > remain;
       });
       if (bad) {
         alert(`${bad.orderNo} / ${bad.sku} 的本次結算數量須為大於 0、且不超過可結上限的整數`);
@@ -25104,6 +25533,7 @@
         const parts = channelBillPriceParts(row);
         const qty = Number(row.settleQty) || 0;
         return { orderNo: row.orderNo, shipNo: row.shipNo || "", channelName: row.channelName,
+          returnNo: row.returnNo, inboundAt: row.inboundAt, actualReturnQty: row.returnNo ? row.acceptQty : undefined,
           key: row.key, sku: row.sku, name: row.name, qty, gift: !!row.gift,
           price: parts.untaxed, priceTaxed: parts.taxed, tax: parts.tax,
           amount: channelBillLineTaxed(row, qty), remark: normalizeSettleRemark(row.remark),
@@ -25192,8 +25622,7 @@
       record.submittedAt = record.submittedAt || nowStamp();
       record.qtyHeld = false;
       holdBillQty(record);
-      if (!billRequiresFinanceInvoice(record)) fillAutoInvoice(record, financeSettlementTwd(record));
-      else record.invoiceCounted = false;
+      record.invoiceCounted = false;
       return record;
     }
 
@@ -25210,6 +25639,7 @@
       channelBillGroupRemarks = {};
       (bill.lines || []).forEach((line) => {
         const row = settleRows.find((item) => item.orderNo === line.orderNo
+          && (item.returnNo || "") === (line.returnNo || "")
           && (item.key === line.key || item.sku === line.sku)
           && (!line.shipNo || String(item.shipNo || "") === String(line.shipNo)));
         if (!row || !(Number(row.remain) > 0)) return;
@@ -25259,6 +25689,31 @@
       leaveChannelBillWizard();
     }
 
+    function exportChannelBillSelection() {
+      const selected = settleRows.filter((row) => row.checked);
+      if (!selected.length) return;
+      const currency = channelBillContractCurrency();
+      const headers = ["來源類型", "客戶訂單編號", "出貨／退貨單編號", "SKU", "商品名稱", "實際出貨／入庫時間",
+        "實際驗收／退貨數量", "本次結算數量", `本次結算金額（${currency}）`, "品項備註", "單據備註"];
+      const rows = selected.map((row) => [
+        row.returnNo ? "退貨單" : "出貨單", row.orderNo, row.returnNo || row.shipNo || "", row.sku, row.name,
+        row.returnNo ? row.inboundAt : channelBillShipTime(row), row.acceptQty,
+        settlementSignedQty(row, row.settleQty), channelBillLineTaxed(row, row.settleQty),
+        row.remark || "", channelBillGroupRemarks[channelBillGroupKey(row)] || "",
+      ]);
+      const cells = new Map();
+      [headers, ...rows].forEach((values, index) => {
+        const row = index + 1;
+        values.forEach((value, column) => {
+          const col = String.fromCharCode(65 + column);
+          const ref = col + row;
+          cells.set(ref, { row, col, xml: packingCellXml(ref, index ? 0 : 3, value ?? "") });
+        });
+      });
+      const sheet = sheetXmlFromCells(cells, [], `K${rows.length + 1}`, '<col min="1" max="11" width="22" customWidth="1"/>');
+      downloadBlob(xlsxWorkbookBlob("已選結算品項", sheet), "結帳單-已選結算品項.xlsx");
+    }
+
     function applyChannelBillImport(matrix) {
       const { records, found } = recordsFromHeaderMatrix(matrix, settleImportField, ["orderNo", "shipNo", "productCode", "sku", "name", "qty"]);
       const required = { orderNo: "客戶訂單編號", shipNo: "出貨單編號", productCode: "通路商品編號", name: "商品名稱", qty: "結算數量" };
@@ -25296,6 +25751,7 @@
         }
         seen.add(id);
         const matches = settleRows.filter((row) => {
+          if (row.returnNo) return false;
           if (String(row.orderNo || "").toLowerCase() !== orderNo.toLowerCase()) return false;
           if (normalizeSku(row.productCode).toLowerCase() !== productCode.toLowerCase()) return false;
           if (String(row.shipNo || "").toLowerCase() !== shipNo.toLowerCase()) return false;
@@ -25320,6 +25776,7 @@
         return false;
       }
       settleRows.forEach((row) => {
+        if (row.returnNo) return;
         row.checked = false;
         row.settleQty = 0;
       });
@@ -25400,6 +25857,7 @@
         shipNo: spec.shipNo || "",
         status: spec.status,
         monthly,
+        invoiceMethod: spec.invoiceMethod,
         invoiceNo: "",
         invoiceDate: "",
         invoiceAmount: null,
@@ -25442,20 +25900,13 @@
       ensureDemoAcceptedShip("10495");
       const labeled = settlementRecords.find((rec) => String(rec.id) === "20260821001");
       if (labeled) labeled.type = channelAcceptFlow(labeled.channelName);
-      settlementRecords.forEach((bill) => {
-        if (bill.monthly || bill.status === "財務駁回" || bill.status === "草稿" || bill.status === "已作廢") return;
-        const total = settleBillTaxedTotal(bill);
-        if (!bill.invoiceNo) {
-          fillAutoInvoice(bill, String(bill.id) === "20260818082" ? accRoundMoney(total + 500) : total);
-          if (bill.status !== "已結算") bill.invoiceCounted = false;
-          return;
-        }
-        if (String(bill.id) === "20260818082" && accRoundMoney(bill.invoiceAmount) === accRoundMoney(total)) {
-          bill.invoiceAmount = accRoundMoney(total + 500);
-          bill.autoInvoice = true;
-          if (bill.status !== "已結算") bill.invoiceCounted = false;
-        }
-      });
+      // Keep the two historical invoice examples available without auto-issuing on new bills.
+      for (const id of ["20260810029", "20260818082"]) {
+        const bill = settlementRecords.find((record) => String(record.id) === id);
+        if (!bill || bill.status !== "待結算" || bill.invoiceNo || bill.autoInvoice != null || bill.allowance) continue;
+        const total = financeSettlementTwd(bill) ?? settleBillTaxedTotal(bill);
+        if (total > 0) fillAutoInvoice(bill, total + (id === "20260818082" ? 500 : 0));
+      }
       pushFixedSettleBill({ id: "20260822003", orderNo: "SO20260809028", ratio: 0.2, status: "已結算", createdAt: "2026-08-22 16:00:00" });
       pushFixedSettleBill({ id: "20260821001", orderNo: "SO20260813024", ratio: 0.4, status: "已結算", createdAt: "2026-08-21 10:30:00" });
       pushFixedSettleBill({ id: "20260821002", orderNo: "SO20260813024", ratio: 0.5, status: "待結算", createdAt: "2026-08-21 15:00:00" });
@@ -25463,6 +25914,8 @@
       pushFixedSettleBill({ id: "20260828008", orderNo: "SO20260826008", ratio: 0.3, status: "待結算", createdAt: "2026-08-28 15:00:00" });
       pushFixedSettleBill({ id: "20260829011", orderNo: "SO20260827034", ratio: 0.2, status: "草稿", createdAt: "2026-08-29 10:00:00" });
       pushFixedSettleBill({ id: "20260829012", orderNo: "SO20260827034", ratio: 0.1, status: "已作廢", createdAt: "2026-08-29 16:00:00" });
+      pushFixedSettleBill({ id: "20261127005", orderNo: "SO20261120062", shipNo: "VN00010662", ratio: 0.25,
+        status: "待結算", invoiceMethod: "finance", createdAt: "2026-11-27 15:00:00" });
       ensureMonthlyFinanceTestBills();
     }
 
@@ -25528,9 +25981,32 @@
       });
     }
 
-    function confirmNonMonthlySettle() {
+    function confirmFinanceSettlement() {
       if (!isFinanceRole()) return alert("僅財務可確認結算");
-      alert("非月結通路確認結算暫不開放");
+      const bill = settlementRecords.find((rec) => String(rec.id) === String(monthlyBillViewId));
+      if (!bill || !financeCanEdit(bill) || financeSettlementAction(bill, financeWorkingTotal(bill)) !== "confirm") return;
+      if (!saveFinanceSettlement(bill, {})) return alert("儲存結算資料失敗");
+      openMonthlyBillDetail(bill.id);
+    }
+
+    function editFinanceSettlementLine(event) {
+      const input = event.target;
+      if (!input.matches("[data-finance-qty], [data-finance-taxed]")) return;
+      const bill = settlementRecords.find((rec) => String(rec.id) === String(monthlyBillViewId));
+      if (!bill || !financeCanEdit(bill) || input.validity.badInput) return;
+      const row = input.closest("[data-finance-line]");
+      const line = financeWorkingLines[Number(row.dataset.financeLine)];
+      if (!line) return;
+      if (input.hasAttribute("data-finance-qty")) {
+        line.financeQty = Number(input.value);
+      } else {
+        line.financeTaxed = roundDetailMoney(limitManualMoneyInput(input));
+        const amounts = financeLineAmounts(bill, line);
+        input.dataset.amountSign = settlementAmountSign(amounts.taxed);
+        updateSettlementAmount(row.querySelector("[data-finance-untaxed]"), amounts.untaxed);
+        updateSettlementAmount(row.querySelector("[data-finance-tax]"), amounts.tax);
+      }
+      syncFinanceSettlementActions(bill);
     }
 
     document.getElementById("channelSettleAccordionBtn").addEventListener("click", () => {
@@ -25601,6 +26077,24 @@
       if (!channelBillWizard.on || channelBillWizard.step !== 1) return;
       openAccImportModal("settle");
     });
+    document.getElementById("channelBillExportSelected").addEventListener("click", exportChannelBillSelection);
+    document.getElementById("channelBillReturnFilter").addEventListener("submit", (event) => {
+      event.preventDefault();
+      channelBillAppliedReturnFilter = {
+        orders: [...channelBillReturnPicks.returnOrder],
+        numbers: [...channelBillReturnPicks.returnNo],
+        sku: document.getElementById("channelBillReturnSku").value.trim().toLowerCase(),
+        from: document.getElementById("channelBillReturnFrom").value,
+        to: document.getElementById("channelBillReturnTo").value,
+      };
+      renderChannelBillReturns();
+      syncChannelBillParentChecks();
+    });
+    document.getElementById("channelBillReturnClear").addEventListener("click", () => {
+      resetChannelBillReturnFilter();
+      renderChannelBillReturns();
+      syncChannelBillParentChecks();
+    });
     document.getElementById("accImportPick").addEventListener("click", () => document.getElementById("accImportFile").click());
     document.getElementById("accImportFile").addEventListener("change", (e) => {
       accImportFile = e.target.files && e.target.files[0] || null;
@@ -25621,7 +26115,7 @@
       resetChannelBillDraftFilter();
       renderChannelBillDraft();
     });
-    document.getElementById("channelBillDraftFilter").addEventListener("click", (e) => {
+    document.getElementById("channelBillCreateFrame").addEventListener("click", (e) => {
       const btn = e.target.closest("[data-bill-multi-btn]");
       if (!btn) return;
       const kind = btn.dataset.billMultiBtn;
@@ -25632,12 +26126,12 @@
       panel.classList.remove("hidden");
       renderChannelBillMultiList(kind);
     });
-    document.getElementById("channelBillDraftFilter").addEventListener("input", (e) => {
+    document.getElementById("channelBillCreateFrame").addEventListener("input", (e) => {
       const q = e.target.closest("[data-bill-multi-q]");
       if (!q) return;
       renderChannelBillMultiList(q.dataset.billMultiQ);
     });
-    document.getElementById("channelBillDraftFilter").addEventListener("change", (e) => {
+    document.getElementById("channelBillCreateFrame").addEventListener("change", (e) => {
       const pick = e.target.closest("[data-bill-multi-pick]");
       if (!pick) return;
       setChannelBillPick(pick.dataset.billMultiPick, pick.value, pick.checked);
@@ -25646,7 +26140,7 @@
       if (e.target.closest(".bill-multi")) return;
       document.querySelectorAll("[data-bill-multi-panel]").forEach((el) => el.classList.add("hidden"));
     });
-    document.getElementById("channelSettleDetailTable").addEventListener("click", (e) => {
+    document.getElementById("channelBillCreateFrame").addEventListener("click", (e) => {
       if (e.target.closest("[data-ship-view]")) persistDemoData();
       const btn = e.target.closest("[data-bill-toggle]");
       if (!btn) return;
@@ -25655,10 +26149,14 @@
       else channelBillExpanded.add(key);
       renderChannelBillDraft();
     });
-    document.getElementById("channelSettleDetailTable").addEventListener("change", (e) => {
+    document.getElementById("channelBillCreateFrame").addEventListener("change", (e) => {
       if (isSettleDetailReadonly()) return;
-      if (e.target.id === "channelSettleDetailCheckAll") {
-        channelBillVisibleRows().forEach((row) => {
+      const returnCheckAll = e.target.id === "channelBillReturnCheckAll";
+      if (returnCheckAll || e.target.id === "channelSettleDetailCheckAll") {
+        const rows = returnCheckAll
+          ? channelBillReturnSelectionRows(channelBillVisibleReturnRows())
+          : channelBillVisibleRows();
+        rows.forEach((row) => {
           if (row.remain <= 0) {
             row.checked = false;
             row.settleQty = 0;
@@ -25675,6 +26173,7 @@
       if (!groupBox) return;
       const key = groupBox.dataset.billGroupCheck;
       const on = groupBox.checked;
+      if (on) channelBillExpanded.add(key);
       settleRows.forEach((row) => {
         if (channelBillGroupKey(row) !== key || row.remain <= 0) return;
         row.checked = on;
@@ -25683,7 +26182,7 @@
       invalidateChannelBillPreview();
       renderChannelBillDraft();
     });
-    document.getElementById("channelSettleDetailBody").addEventListener("change", (e) => {
+    document.getElementById("channelBillCreateFrame").addEventListener("change", (e) => {
       if (!e.target.matches("input[data-settle-check]")) return;
       if (isSettleDetailReadonly()) return;
       const row = settleRowById(e.target.closest("tr").dataset.settleId);
@@ -25693,7 +26192,7 @@
       invalidateChannelBillPreview();
       renderChannelBillDraft();
     });
-    document.getElementById("channelSettleDetailBody").addEventListener("input", (e) => {
+    document.getElementById("channelBillCreateFrame").addEventListener("input", (e) => {
       if (isSettleDetailReadonly()) return;
       if (e.target.matches("input[data-bill-group-remark]")) {
         const key = e.target.dataset.billGroupRemark || "";
@@ -25747,7 +26246,7 @@
       const fileError = validateSettlementInvoiceFile(file);
       const nameEl = document.getElementById("settleInvoiceFileName");
       if (fileError) {
-        alert(fileError);
+        alert(invoiceModalKind === "allowance" ? fileError.replace("發票", "折讓單") : fileError);
         e.target.value = "";
         settleInvoiceFile = null;
         nameEl.textContent = "尚未選擇檔案（PDF／圖片）";
@@ -25773,7 +26272,8 @@
       document.getElementById("monthlyBillFilterId").value = "";
       document.getElementById("monthlyBillFilterChannelType").value = "";
       document.getElementById("monthlyBillFilterChannel").value = "";
-      document.getElementById("monthlyBillFilterInvoiceDate").value = "";
+      document.getElementById("monthlyBillFilterDocumentType").value = "";
+      document.getElementById("monthlyBillFilterDocumentDate").value = "";
       document.getElementById("monthlyBillFilterCreator").value = "";
       document.getElementById("monthlyBillFilterFrom").value = "";
       document.getElementById("monthlyBillFilterTo").value = "";
@@ -25803,11 +26303,10 @@
     });
     document.getElementById("monthlyBillInvoiceBtn").addEventListener("click", () => {
       if (!monthlyBillViewId) return;
-      const bill = settlementRecords.find((rec) => String(rec.id) === String(monthlyBillViewId));
-      if (!bill || bill.status !== "待結算" || !bill.monthly) return;
       openSettleInvoiceModalForBill(monthlyBillViewId);
     });
-    document.getElementById("monthlyBillConfirmBtn").addEventListener("click", confirmNonMonthlySettle);
+    document.getElementById("monthlyBillDetailBody").addEventListener("input", editFinanceSettlementLine);
+    document.getElementById("monthlyBillConfirmBtn").addEventListener("click", confirmFinanceSettlement);
     document.getElementById("monthlyBillDeleteInvoiceBtn").addEventListener("click", () => {
       confirmDeleteSettleInvoice();
     });
@@ -25820,9 +26319,17 @@
     document.getElementById("settleRejectModal").addEventListener("click", (e) => {
       if (e.target.id === "settleRejectModal") closeSettleRejectModal();
     });
-    document.getElementById("monthlyBillPreviewInvoiceBtn").addEventListener("click", () => {
+    document.getElementById("monthlyBillPreviewInvoiceBtn").addEventListener("click", async () => {
       if (!monthlyBillViewId) return;
       const bill = settlementRecords.find((rec) => String(rec.id) === String(monthlyBillViewId));
+      if (bill?.allowance?.fileData) {
+        const url = await invoiceBlobUrl(bill.allowance);
+        if (url) {
+          window.open(url, "_blank");
+          setTimeout(() => URL.revokeObjectURL(url), 60000);
+        }
+        return;
+      }
       if (!bill || !bill.fileData) {
         alert("此筆無發票檔案可檢視");
         return;
@@ -25938,7 +26445,7 @@
         const kept = [];
         const dropped = [];
         (bill.lines || []).forEach((line) => {
-          if (line.shipNo && shipByOrderId(line.shipNo)) {
+          if (line.returnNo || (line.shipNo && shipByOrderId(line.shipNo))) {
             kept.push(line);
             return;
           }
@@ -25976,6 +26483,10 @@
           const next = [];
           let changed = false;
           (bill.lines || []).forEach((line) => {
+            if (line.returnNo) {
+              next.push(line);
+              return;
+            }
             if (line.shipNo && shipByOrderId(line.shipNo)) {
               next.push(line);
               if (holds(bill)) {
@@ -26039,6 +26550,7 @@
     ensureChenxiRateOrder();
     alignOverseasTradeCurrency();
     ensureBillCreateTestFixtures();
+    seedDemoReturnSourcePrices();
     settlementRecords = settlementRecords.map(normalizeSettlementRecord);
     ensureSettleBillFixtures();
     settlementRecords = settlementRecords.map(normalizeSettlementRecord);

@@ -32,7 +32,7 @@ function setup(overseas=false){
  });
  const names=['billRequiresFinanceInvoice','financeSettlementTwd','channelBillContractCurrency','channelBillCurrentRate','channelBillSubmissionAmounts','roundDetailMoney','documentTaxTotals','orderTaxTotals','billTaxTotals','channelBillTotals','channelBillTotal','settleBillTaxedTotal','limitManualMoneyInput','moneyCurrency','currencyMoneyDigits','roundCurrencyMoney','activeFinanceCurrency','roundChannelSupplyMoney','calcChannelSupplyQuote','hasLinePriceSnapshot','saveLinePriceParts',
   'storedUnitPrice','supplyMoneyForLine','ensureChannelSupply','stampLineQuote','linePriceParts','lineMoneyOf','goodsQuoteOf',
-  'accRoundMoney','accUnitPrice','channelBillPriceParts','channelBillUsesUntaxed','channelBillLineTaxed','channelBillGroupKey',
+  'accRoundMoney','accUnitPrice','channelBillPriceParts','channelBillUsesUntaxed','channelBillLineTaxed','channelBillGroupKey','settlementSignedQty',
   'channelBillLinesFromRows','channelBillExportDeclEditing','inferOrderTaxMode','migrateDemoOrderTaxes'];
  vm.runInContext(names.map(source).join('\n'),c);return c;
 }
@@ -92,10 +92,10 @@ test('declaration upload/delete invalidates preview and rerenders amounts',()=>{
  c.invalidateChannelBillPreview=()=>invalid++;c.renderChannelBillDraft=()=>rendered++;c.syncChannelBillExportDeclUi=()=>synced++;
  vm.runInContext(source('onChannelBillDeclarationChanged'),c);c.onChannelBillDeclarationChanged();
  assert.equal(invalid,1);assert.equal(rendered,1);assert.equal(synced,1);
- c.confirm=()=>true;c.channelBillCheckedShipCount=()=>1;c.channelBillExchangeRate=32;
+ c.confirm=()=>true;c.channelBillHasSelection=()=>true;c.channelBillExchangeRate=32;
  c.channelBillExportDecl={data:'file'};
  vm.runInContext(source('deleteChannelBillExportDecl'),c);c.deleteChannelBillExportDecl();
- assert.equal(c.channelBillExportDecl,null);assert.equal(c.channelBillExchangeRate,null);
+ assert.equal(c.channelBillExportDecl,null);assert.equal(c.channelBillExchangeRate,32);
  assert.equal(invalid,2);assert.equal(rendered,2);assert.equal(synced,2);
 });
 test('declaration can change on drafts and rejected bills, but not pending or settled bills',()=>{

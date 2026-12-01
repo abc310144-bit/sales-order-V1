@@ -10,7 +10,7 @@ function setup(currency='USD'){
   channelBillExchangeRate:null,channelBillExportDecl:null,channelBillDeclReading:false,channelBillDeclReadVersion:0,
   channelBillPreviewReady:true,STAMP_MAX_BYTES:2*1024*1024,SETTLE_FILE_STORE_LIMIT:1500000,
   isOverseasChannel:x=>x==='overseas',channelBillTotal:()=>721.9,exportDeclReady:f=>!!f?.data,
-  channelBillExportDeclEditing:()=>true,channelBillCheckedShipCount:()=>1,
+  channelBillExportDeclEditing:()=>true,channelBillHasSelection:()=>true,
   onChannelBillDeclarationChanged:()=>{c.channelBillPreviewReady=false;},nowStamp:()=> '2026-11-20',
   alert:x=>alerts.push(x),confirm:()=>true,
   document:{getElementById:id=>elements[id]||(elements[id]={value:'',textContent:'',disabled:false,files:[],
@@ -30,9 +30,8 @@ test('original contract currency remains authoritative when current channel curr
  assert.equal(c.channelContractCurrency('overseas'),'USD');assert.equal(c.channelBillContractCurrency(),'USD');
  c.channelBillWizard.currency='EUR';assert.equal(c.channelBillContractCurrency(),'EUR');
 });
-test('foreign submission requires one declaration and a finite positive rate before conversion',()=>{
+test('foreign submission requires a finite positive rate and can proceed without a declaration',()=>{
  const {c}=setup();assert(c.channelBillSubmissionAmounts([],true).error);
- c.channelBillExportDecl={data:'pdf'};
  for(const rate of [null,'',0,-1,NaN,Infinity]){c.channelBillExchangeRate=rate;assert(c.channelBillSubmissionAmounts([],true).error);}
  c.channelBillExchangeRate=32.123456;
  const result=c.channelBillSubmissionAmounts([],true);
@@ -50,7 +49,7 @@ test('TWD overseas rate is forced to one and submission without a declaration is
 test('modal validates file count, supported formats, size, replacement and rate',()=>{
  const {c}=setup();const v=(rate,files,existing)=>c.validateChannelBillDeclInput('USD',rate,files,existing);
  assert(v('',[pdf]).error);assert(v('0',[pdf]).error);assert(v('-2',[pdf]).error);assert(v('Infinity',[pdf]).error);
- assert(v('32',[]).error);assert(v('32',[pdf,pdf]).error);
+ assert.equal(v('32',[]).rate,32);assert(v('32',[pdf,pdf]).error);
  assert(v('32',[{...pdf,name:'bad.xlsx',type:'application/octet-stream'}]).error);
  assert(v('32',[{...pdf,type:'text/html'}]).error);
  assert(v('32',[{...pdf,size:2*1024*1024}]).error);assert(v('32',[{...pdf,size:0}]).error);
@@ -68,7 +67,7 @@ test('cancel and file read failure preserve accepted file/rate; confirmed replac
  c.confirmChannelBillExportDecl({preventDefault(){}});reader().onload();
  assert.equal(c.channelBillExchangeRate,32);assert.equal(c.channelBillExportDecl.name,pdf.name);assert.equal(c.channelBillPreviewReady,false);
  c.channelBillPreviewReady=true;c.deleteChannelBillExportDecl();
- assert.equal(c.channelBillExportDecl,null);assert.equal(c.channelBillCurrentRate(),null);assert.equal(c.channelBillPreviewReady,false);
+ assert.equal(c.channelBillExportDecl,null);assert.equal(c.channelBillCurrentRate(),32);assert.equal(c.channelBillPreviewReady,false);
 });
 test('closing during file read prevents late callback from replacing accepted data',()=>{
  const {c,reader}=setup();c.channelBillExportDecl={data:'old'};c.channelBillExchangeRate=31;
