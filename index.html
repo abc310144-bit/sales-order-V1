@@ -5158,20 +5158,9 @@
       <div class="modal-body">
         <p class="void-msg">作廢客戶訂單將一併取消所有相應出貨單</p>
         <div class="form-row">
-          <label class="required">請輸入作廢原因</label>
+          <label class="required" for="voidReason">請輸入原因</label>
           <div class="form-ctrl">
-            <select id="voidReason">
-              <option value="">請選擇</option>
-              <option>庫存不足，不接收分批出貨</option>
-              <option>通路倉庫位置不足</option>
-              <option>其他</option>
-            </select>
-          </div>
-        </div>
-        <div class="form-row hidden" id="voidOtherRow">
-          <label class="required">其他原因</label>
-          <div class="form-ctrl">
-            <input type="text" id="voidOtherNote" maxlength="30" placeholder="最多輸入 30 字元" />
+            <input type="text" id="voidReason" maxlength="50" placeholder="最多輸入 50 字元" required />
           </div>
         </div>
       </div>
@@ -6732,7 +6721,7 @@
 
     function voidNoteOf(order) {
       if (!order || order.status !== "已作廢") return "";
-      if (order.voidReason === "其他") return String(order.voidNote || "").trim();
+      if (order.voidReason === "其他" && order.voidNote) return String(order.voidNote).trim();
       return String(order.voidReason || "").trim();
     }
 
@@ -20268,35 +20257,6 @@
       return getLantianStatus(order) === "WAITING";
     }
 
-    function resetVoidReasonForm() {
-      document.getElementById("voidReason").value = "";
-      document.getElementById("voidOtherNote").value = "";
-      document.getElementById("voidOtherRow").classList.add("hidden");
-    }
-
-    function syncVoidOtherRow() {
-      const isOther = document.getElementById("voidReason").value === "其他";
-      document.getElementById("voidOtherRow").classList.toggle("hidden", !isOther);
-      if (!isOther) document.getElementById("voidOtherNote").value = "";
-    }
-
-    function readVoidReasonPayload() {
-      const reason = document.getElementById("voidReason").value;
-      if (!reason) {
-        alert("請選擇作廢原因");
-        document.getElementById("voidReason").focus();
-        return null;
-      }
-      if (reason !== "其他") return { voidReason: reason, voidNote: "" };
-      const note = document.getElementById("voidOtherNote").value.trim().slice(0, 30);
-      if (!note) {
-        alert("請輸入作廢原因");
-        document.getElementById("voidOtherNote").focus();
-        return null;
-      }
-      return { voidReason: reason, voidNote: note };
-    }
-
     function openVoidModal(order) {
       if (!canVoidOrder(order)) {
         if (order && validShipsOfPo(order.orderNo).length > 0) {
@@ -20307,13 +20267,15 @@
         return;
       }
       pendingVoidOrderNo = order.orderNo;
-      resetVoidReasonForm();
+      const reasonInput = document.getElementById("voidReason");
+      reasonInput.value = "";
       document.getElementById("voidModal").classList.remove("hidden");
+      reasonInput.focus();
     }
 
     function closeVoidModal() {
       pendingVoidOrderNo = "";
-      resetVoidReasonForm();
+      document.getElementById("voidReason").value = "";
       document.getElementById("voidModal").classList.add("hidden");
     }
 
@@ -20323,11 +20285,16 @@
         closeVoidModal();
         return;
       }
-      const payload = readVoidReasonPayload();
-      if (!payload) return;
+      const reasonInput = document.getElementById("voidReason");
+      const reason = reasonInput.value.trim();
+      if (!reason || reasonInput.value.length > reasonInput.maxLength) {
+        alert(reason ? "作廢原因最多輸入 50 字元" : "請輸入作廢原因");
+        reasonInput.focus();
+        return;
+      }
       order.status = "已作廢";
-      order.voidReason = payload.voidReason;
-      order.voidNote = payload.voidNote;
+      order.voidReason = reason;
+      order.voidNote = "";
       rows.forEach((row) => {
         if (row.salesOrderNo === order.orderNo) row.status = "訂單取消";
       });
@@ -20337,7 +20304,6 @@
       closeVoidModal();
     }
 
-    document.getElementById("voidReason").addEventListener("change", syncVoidOtherRow);
     document.getElementById("voidClose").addEventListener("click", closeVoidModal);
     document.getElementById("voidCancel").addEventListener("click", closeVoidModal);
     document.getElementById("voidConfirm").addEventListener("click", confirmVoidOrder);
