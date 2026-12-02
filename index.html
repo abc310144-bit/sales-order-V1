@@ -4278,10 +4278,10 @@
             </div>
           </div>
           <div class="demo-hint">
-            <strong>DEMO 提示｜取消規則（未接藍田 API）</strong><br />
-            藍田訂單狀態為 <strong>WAITING</strong> → 可直接取消。<br />
-            藍田狀態為 <strong>VERIFIED / PROCESSING / DONE</strong> → 不可取消。<br />
-            已建立出貨單，且該出貨單<strong>已拋單</strong>或<strong>尚未取消</strong> → 不可作廢原先的客戶訂單。
+            <strong>DEMO 提示｜作廢規則（未接藍田 API）</strong><br />
+            藍田訂單狀態須為 <strong>WAITING</strong>。<br />
+            有已拋單的出貨單時，停用「作廢」。<br />
+            有未拋單的出貨單時，請先至出貨單列表取消這些出貨單，再確認作廢。
           </div>
 
           <section class="filter" id="salesFilterPanel">
@@ -5156,7 +5156,7 @@
         <button type="button" class="modal-close" id="voidClose" aria-label="關閉">×</button>
       </div>
       <div class="modal-body">
-        <p class="void-msg">作廢客戶訂單將一併取消所有相應出貨單</p>
+        <p class="void-msg">請先取消該客戶訂單所屬的未拋單出貨單，再確認作廢。</p>
         <div class="form-row">
           <label class="required" for="voidReason">請輸入原因</label>
           <div class="form-ctrl">
@@ -20250,22 +20250,14 @@
       return "WAITING";
     }
 
-    /** 已建立出貨單，且該張已拋單或尚未取消（狀態不是訂單取消）→ 不可作廢客戶訂單。 */
     function canVoidOrder(order) {
       if (!order || order.status === "已作廢") return false;
-      if (validShipsOfPo(order.orderNo).length > 0) return false;
-      return getLantianStatus(order) === "WAITING";
+      return getLantianStatus(order) === "WAITING"
+        && validShipsOfPo(order.orderNo).every((ship) => ship.status === "待拋單" && !shipmentHasActuals(ship));
     }
 
     function openVoidModal(order) {
-      if (!canVoidOrder(order)) {
-        if (order && validShipsOfPo(order.orderNo).length > 0) {
-          alert("此客戶訂單已有出貨單，且出貨單已拋單或尚未取消，不可作廢");
-          return;
-        }
-        alert(`此客戶訂單不可取消（藍田狀態為 ${getLantianStatus(order)}）`);
-        return;
-      }
+      if (!canVoidOrder(order)) return;
       pendingVoidOrderNo = order.orderNo;
       const reasonInput = document.getElementById("voidReason");
       reasonInput.value = "";
@@ -20285,6 +20277,10 @@
         closeVoidModal();
         return;
       }
+      if (validShipsOfPo(order.orderNo).length > 0) {
+        alert("請先取消該客戶訂單所屬出貨單");
+        return;
+      }
       const reasonInput = document.getElementById("voidReason");
       const reason = reasonInput.value.trim();
       if (!reason || reasonInput.value.length > reasonInput.maxLength) {
@@ -20292,15 +20288,16 @@
         reasonInput.focus();
         return;
       }
+      const previous = { status: order.status, voidReason: order.voidReason, voidNote: order.voidNote };
       order.status = "已作廢";
       order.voidReason = reason;
       order.voidNote = "";
-      rows.forEach((row) => {
-        if (row.salesOrderNo === order.orderNo) row.status = "訂單取消";
-      });
+      if (!persistDemoData()) {
+        Object.assign(order, previous);
+        alert("無法作廢客戶訂單，請再試一次");
+        return;
+      }
       renderSalesTable(getSalesFiltered());
-      renderShippingTable(getShippingFiltered());
-      persistDemoData();
       closeVoidModal();
     }
 
