@@ -10228,7 +10228,8 @@
     }
 
     function isOnlineTransferPo(order) {
-      return !!(order && order.channelName === "線上-轉單");
+      return !!order && (order.channelName === "線上-轉單"
+        || (order.channelName === "線上-蝦皮商城" && order.fromShopeeTransfer === true));
     }
 
     function emptyRecipient() {
@@ -13941,7 +13942,7 @@
 
     function transferRecipient(cfg) {
       return {
-        platform: "線上-轉單",
+        platform: cfg.platform || "線上-轉單",
         platformOrderNo: cfg.platformOrderNo,
         name: cfg.name,
         zip: cfg.zip,
@@ -13971,16 +13972,17 @@
     }
 
     function extraTransferPo(cfg) {
-      const recipients = (cfg.recipients || []).map((rec) => transferRecipient(rec));
+      const channelName = cfg.channelName || "線上-轉單";
+      const recipients = (cfg.recipients || []).map((rec) => transferRecipient({ platform: channelName, ...rec }));
       const items = aggregateRecipientItems(recipients);
-      const profile = channelProfiles["線上-轉單"] || {};
+      const profile = channelProfiles[channelName] || {};
       return {
         orderNo: cfg.orderNo,
         poDocNo: "",
         shipNo: "",
         poKind: "一般通路",
         channelType: "台灣線上通路",
-        channelName: "線上-轉單",
+        channelName,
         region: profile.region || "台灣(通路)",
         status: cfg.status,
         operator: cfg.operator,
@@ -19679,6 +19681,57 @@
       ship.demoStatusLock = "待驗收";
       ship.acceptance = null;
       ship.acceptNote = "";
+    }
+
+    function importDemoShopeeOrder(orderNo, createdAt, recipient) {
+      const channelName = "線上-蝦皮商城";
+      const platformOrderNo = normalizePlatformOrderNo(recipient.platformOrderNo);
+      const existing = salesOrders.find((order) => order.channelName === channelName
+        && recipientListOf(order).some((rec) => normalizePlatformOrderNo(rec.platformOrderNo) === platformOrderNo));
+      if (!platformOrderNo || existing) return;
+
+      const order = extraTransferPo({
+        orderNo,
+        channelName,
+        status: "未開立出貨單",
+        operator: "系統",
+        createdAt,
+        recipients: [{ ...recipient, platformOrderNo }],
+      });
+      order.fromShopeeTransfer = true;
+      salesOrders.unshift(order);
+      if (orderQtyOversellList(order).length) return;
+
+      const { ship } = buildOnlineShipForRecipient(order, order.recipients[0], { expectDate: createdAt });
+      if (!ship) return;
+      ship.applicant = order.operator;
+      ship.audit = "審核通過";
+      ship.status = "訂單處理中(已拋單)";
+      ship.created = createdAt;
+      ship.warehouse = createdAt;
+      ship.submittedAt = createdAt;
+      rows.unshift(ship);
+      syncPoStatusFromShips(order);
+    }
+
+    function seedShopeeTransferDemo() {
+      const recipient = {
+        name: "測試收件人",
+        zip: "100",
+        address: "台北市中正區測試路1號",
+        tel: "0912000333",
+        shipMethod: "宅配通",
+      };
+      const vitamins = transferLine("UM-1001", "綜合維他命軟糖 60顆", 2, "盒", "", 12);
+      const shortageQty = virtualAllocOf("線上-蝦皮商城", "UM-2108") + 1;
+      const shortageItem = channelBoundSkuMap("線上-蝦皮商城")["um-2108"];
+      importDemoShopeeOrder("SO20261203001", "2026-12-03 09:00:00", {
+        ...recipient, platformOrderNo: "SHP-DEMO-1203-A", items: [vitamins],
+      });
+      importDemoShopeeOrder("SO20261203002", "2026-12-03 09:05:00", {
+        ...recipient, platformOrderNo: "SHP-DEMO-1203-B",
+        items: [vitamins, transferLine("UM-2108", shortageItem?.name || "UM-2108", shortageQty, "盒", "", 12)],
+      });
     }
 
     function seedOnlineAcceptanceDemo() {
@@ -26520,6 +26573,7 @@
     migrateExportDeclOntoBills();
     alignDemoSettlementShips();
     seedOnlineAcceptanceDemo();
+    seedShopeeTransferDemo();
     normalizeNonOnlineShipStatuses();
     ensureSystemShipInvoices();
     hydrateFinanceDemoAmounts();
