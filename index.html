@@ -2756,11 +2756,59 @@
       color: var(--text-3);
     }
     .acc-sub.is-settled { color: #531dab; }
+    #page-channel-settle-detail.is-bill-create.active {
+      display: flex;
+      flex-direction: column;
+      min-height: 100%;
+    }
     #channelBillCreateFrame.is-framed {
       border: 1px solid var(--border);
       padding: 16px 16px 12px;
       margin-bottom: 16px;
     }
+    .is-bill-create #channelBillCreateFrame.is-framed {
+      border: 1px solid #e3e8ef;
+      border-radius: 8px;
+      padding: 0;
+      margin-bottom: 24px;
+    }
+    .bill-tabs {
+      display: flex;
+      gap: 24px;
+      padding: 0 20px;
+      border-bottom: 1px solid #e3e8ef;
+      background: #f8fafc;
+      border-radius: 8px 8px 0 0;
+    }
+    .bill-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 13px 2px 11px;
+      border: 0;
+      border-bottom: 3px solid transparent;
+      background: transparent;
+      color: var(--text-2);
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .bill-tab:hover, .bill-tab[aria-selected="true"] { color: #0957a7; }
+    .bill-tab[aria-selected="true"] { border-bottom-color: var(--primary); }
+    .bill-tab-count {
+      padding: 2px 8px;
+      border-radius: 20px;
+      background: #ebeff4;
+      color: #46556a;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .bill-tab[aria-selected="true"] .bill-tab-count { background: #e5f1fe; color: #0957a7; }
+    .is-bill-create .bill-workspace-panel { padding: 16px 20px 20px; }
+    .is-bill-create #channelBillReturnSection { margin-top: 0; }
+    .is-bill-create .bill-workspace-panel > .ship-settings-col-title,
+    .is-bill-create .bill-filter-note,
+    .is-bill-create .filter:not(.is-advanced-open) .bill-advanced-field { display: none; }
     #channelBillDraftFilter,
     #channelBillReturnFilter { max-width: 1080px; overflow: visible; border: none; padding: 0; }
     #channelBillReturnSection { margin-top: 20px; }
@@ -2769,6 +2817,37 @@
       color: var(--text-2);
       font-size: 13px;
       line-height: 1.6;
+    }
+    .bill-more-filters {
+      margin-right: auto;
+    }
+    .is-bill-create #channelBillFoot {
+      position: sticky;
+      bottom: 0;
+      z-index: 30;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      margin: auto 0 0;
+      padding: 12px 16px;
+      border: 1px solid #dce6f1;
+      border-radius: 8px;
+      background: #f7fbff;
+      box-shadow: 0 -4px 18px rgb(0 35 70 / 8%);
+    }
+    .bill-live-values { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 24px; }
+    .bill-live-metric { display: grid; gap: 3px; color: #42546a; font-size: 12px; }
+    .bill-live-metric strong { color: #213850; font-size: 16px; font-variant-numeric: tabular-nums; }
+    .bill-live-amount strong { color: #0957a7; font-size: 22px; }
+    .is-bill-create #channelBillPreview {
+      scroll-margin-top: 16px;
+      margin: 0 0 24px;
+      padding: 16px 20px;
+      border: 1px solid #e3e8ef;
+      border-radius: 8px;
+    }
+    @media (max-width: 800px) {
+      .is-bill-create .bill-workspace-panel .filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .bill-live-values { gap: 8px 16px; }
     }
     .bill-multi { position: relative; }
     .bill-multi:focus-within { z-index: 40; }
@@ -3571,6 +3650,15 @@
           <nav class="po-wizard" id="channelBillWizard" aria-label="建立步驟"></nav>
           <div class="settle-summary" id="channelSettleDetailSummary"></div>
           <div id="channelBillCreateFrame">
+          <div class="bill-tabs hidden" id="channelBillTabs" role="tablist" aria-label="結算來源">
+            <button class="bill-tab" type="button" id="channelBillShipTab" role="tab" aria-selected="true" aria-controls="channelBillShipPane" data-channel-bill-tab="ship">
+              <span id="channelBillShipTabLabel">出貨單</span><span class="bill-tab-count" id="channelBillShipTabCount">0 件</span>
+            </button>
+            <button class="bill-tab" type="button" id="channelBillReturnTab" role="tab" aria-selected="false" aria-controls="channelBillReturnSection" tabindex="-1" data-channel-bill-tab="return">
+              退貨單<span class="bill-tab-count" id="channelBillReturnTabCount">0 件</span>
+            </button>
+          </div>
+          <section class="bill-workspace-panel" id="channelBillShipPane">
           <h3 id="channelBillShipTitle" class="ship-settings-col-title">出貨單</h3>
           <section class="filter" id="channelBillDraftFilter">
             <p class="bill-filter-note hidden" id="channelBillFilterNote">進頁就列出此通路全部可結出貨單。套用後縮小範圍；清除篩選回到全部。已勾選的品項留在表格最上方。</p>
@@ -3605,7 +3693,7 @@
                 <label for="channelBillDraftProductName">商品名稱</label>
                 <input id="channelBillDraftProductName" type="text" placeholder="支援模糊查詢" />
               </div>
-              <div class="field hidden" id="channelBillShippedDateField">
+               <div class="field bill-advanced-field hidden" id="channelBillShippedDateField">
                 <label>實際出貨時間</label>
                 <div class="range">
                   <input id="channelBillDraftShippedFrom" type="date" />
@@ -3615,6 +3703,7 @@
               </div>
             </div>
             <div class="filter-actions">
+               <button class="btn bill-more-filters hidden" type="button" data-bill-more-filters aria-expanded="false" aria-controls="channelBillShippedDateField">更多篩選</button>
               <button class="btn" type="button" id="channelBillDraftClear">清除篩選條件</button>
               <button class="btn btn-primary" type="button" id="channelBillDraftApply">套用</button>
             </div>
@@ -3643,7 +3732,8 @@
               <tbody id="channelSettleDetailBody"></tbody>
             </table>
           </div>
-          <section class="hidden" id="channelBillReturnSection">
+           </section>
+           <section class="bill-workspace-panel hidden" id="channelBillReturnSection">
             <h3 class="ship-settings-col-title">退貨單</h3>
             <div id="consignReturnMatch" class="settle-summary hidden" aria-live="polite"></div>
             <form class="filter" id="channelBillReturnFilter">
@@ -3672,7 +3762,7 @@
                   <label for="channelBillReturnSku">SKU</label>
                   <input id="channelBillReturnSku" type="text" placeholder="支援模糊查詢" />
                 </div>
-                <div class="field">
+                 <div class="field bill-advanced-field" id="channelBillInboundDateField">
                   <label for="channelBillReturnFrom">實際入庫時間</label>
                   <div class="range">
                     <input id="channelBillReturnFrom" type="date" />
@@ -3682,6 +3772,7 @@
                 </div>
               </div>
               <div class="filter-actions">
+                 <button class="btn bill-more-filters hidden" type="button" data-bill-more-filters aria-expanded="false" aria-controls="channelBillInboundDateField">更多篩選</button>
                 <button class="btn" type="button" id="channelBillReturnClear">清除篩選條件</button>
                 <button class="btn btn-primary" type="submit">套用</button>
               </div>
@@ -3699,7 +3790,7 @@
           </div>
           </div>
           <section class="bill-preview hidden" id="channelBillPreview">
-            <h3 class="ship-settings-col-title">結帳單預覽</h3>
+             <h3 class="ship-settings-col-title" id="channelBillPreviewTitle" tabindex="-1">結帳單預覽</h3>
             <div class="settle-summary" id="channelBillPreviewSummary"></div>
             <div class="table-meta">總共 <span id="channelBillPreviewTotal">0</span> 筆</div>
             <div class="table-wrap">
@@ -3726,9 +3817,13 @@
             </div>
           </section>
           <div id="channelBillFoot" class="po-wizard-foot">
+             <div class="hidden" id="channelBillLiveSummary" aria-live="polite"></div>
             <div class="po-wizard-foot-right">
-              <button type="button" class="btn" id="channelBillSaveDraft">儲存為草稿</button>
-              <button type="button" class="btn btn-primary hidden" id="channelBillSubmit">送出結算申請</button>
+               <button type="button" class="btn btn-primary hidden" id="channelBillConfirmFromSummary" aria-controls="channelBillPreview">確認並預覽</button>
+               <div class="po-wizard-foot-right" id="channelBillSaveActions">
+                 <button type="button" class="btn" id="channelBillSaveDraft">儲存為草稿</button>
+                 <button type="button" class="btn btn-primary hidden" id="channelBillSubmit">送出結算申請</button>
+               </div>
             </div>
           </div>
         </div>
@@ -25081,13 +25176,18 @@
       renderChannelBillPreview();
     }
 
-    function channelBillSummaryCardsHtml(rows) {
-      const currency = channelBillContractCurrency();
-      const amount = channelBillTotal(rows);
+    function channelBillQuantityTotals(rows) {
       const qty = { shipped: 0, returned: 0 };
       for (const row of rows) {
         qty[row.returnNo ? "returned" : "shipped"] += Math.abs(settlementSignedQty(row, row.settleQty));
       }
+      return qty;
+    }
+
+    function channelBillSummaryCardsHtml(rows) {
+      const currency = channelBillContractCurrency();
+      const amount = channelBillTotal(rows);
+      const qty = channelBillQuantityTotals(rows);
       return `<div class="bill-preview-totals">
         <div class="bill-total">
           <span class="bill-total-label">本次總結算金額（${escapeHtml(currency)}）</span>
@@ -25101,6 +25201,55 @@
           </div>
         </div>
       </div>${channelBillConversionHtml(rows)}`;
+    }
+
+    let channelBillSourceTab = "ship";
+
+    function isChannelBillCreating() {
+      return channelBillWizard.on && settleDetailMode === "edit" && !channelBillWizard.editId;
+    }
+
+    function syncChannelBillCreateWorkspace() {
+      const creating = isChannelBillCreating();
+      document.getElementById("page-channel-settle-detail").classList.toggle("is-bill-create", creating);
+      document.getElementById("channelBillTabs").classList.toggle("hidden", !creating);
+      document.getElementById("channelBillLiveSummary").classList.toggle("hidden", !creating);
+      document.getElementById("channelBillShipTabLabel").textContent = channelBillWizard.flow === "寄倉" ? "結算商品" : "出貨單";
+      for (const tab of document.querySelectorAll("[data-channel-bill-tab]")) {
+        const selected = tab.dataset.channelBillTab === channelBillSourceTab;
+        tab.setAttribute("aria-selected", String(selected));
+        tab.tabIndex = selected ? 0 : -1;
+        const panel = document.getElementById(tab.getAttribute("aria-controls"));
+        panel.hidden = creating && !selected;
+        if (creating) {
+          panel.setAttribute("role", "tabpanel");
+          panel.setAttribute("aria-labelledby", tab.id);
+        } else {
+          panel.removeAttribute("role");
+          panel.removeAttribute("aria-labelledby");
+        }
+      }
+      for (const button of document.querySelectorAll("[data-bill-more-filters]")) {
+        const applicable = button.getAttribute("aria-controls") !== "channelBillShippedDateField" || channelBillIsShipFlow();
+        button.classList.toggle("hidden", !creating || !applicable);
+      }
+    }
+
+    function renderChannelBillLiveSummary(rows) {
+      const consign = channelBillWizard.flow === "寄倉";
+      const qty = channelBillQuantityTotals(rows);
+      document.getElementById("channelBillShipTabCount").textContent = `${qty.shipped.toLocaleString("zh-TW")} 件`;
+      document.getElementById("channelBillReturnTabCount").textContent = `${qty.returned.toLocaleString("zh-TW")} 件`;
+      const currency = channelBillContractCurrency();
+      const sales = rows.filter((row) => !row.returnNo);
+      const returns = rows.filter((row) => row.returnNo);
+      const money = (amount) => escapeHtml(currencyMoneyText(amount, currency));
+      document.getElementById("channelBillLiveSummary").innerHTML = `<div class="bill-live-values">
+        <span class="bill-live-metric">${consign ? "銷貨" : "出貨"} · ${qty.shipped.toLocaleString("zh-TW")} 件<strong>${money(channelBillTotal(sales))}</strong></span>
+        <span class="bill-live-metric">退貨 · ${qty.returned.toLocaleString("zh-TW")} 件<strong>${consign ? "—" : money(channelBillTotal(returns))}</strong></span>
+        <span class="bill-live-metric bill-live-amount">本次總結算金額（${escapeHtml(currency)}）<strong>${money(channelBillTotal(rows))}</strong></span>
+      </div>${channelBillConversionHtml(rows)}`;
+      document.getElementById("channelBillConfirmFromSummary").disabled = !rows.length;
     }
 
     function renderChannelBillSummary() {
@@ -25117,6 +25266,11 @@
       }
       if (channelBillWizard.on) {
         const selected = settleSelectedRows();
+        if (isChannelBillCreating()) {
+          summary.innerHTML = "";
+          renderChannelBillLiveSummary(selected);
+          return;
+        }
         const amount = channelBillTotal(selected);
         summary.innerHTML = selected.length
           ? `已勾選 <strong>${selected.length}</strong> 筆，本次結算金額合計（${channelBillTaxLabel()}／${escapeHtml(channelBillContractCurrency())}） <strong>${settlementAmountHtml(amount, currencyMoneyText(amount, channelBillContractCurrency()))}</strong>`
@@ -25455,6 +25609,7 @@
     }
 
     function renderChannelBillDraft() {
+      syncChannelBillCreateWorkspace();
       if (channelBillWizard.flow === "寄倉" && settleDetailMode === "edit") {
         for (const row of settleRows) {
           if (!row.returnNo) row.remain = consignSettlementLimit(row.channelName, row.sku);
@@ -25776,15 +25931,26 @@
       const submit = document.getElementById("channelBillSubmit");
       if (draft) draft.disabled = !editing;
       if (submit) submit.disabled = !editing;
+      const confirm = document.getElementById("channelBillConfirmFromSummary");
+      if (confirm) {
+        const creating = isChannelBillCreating();
+        confirm.classList.toggle("hidden", !creating);
+        confirm.classList.toggle("btn-primary", !channelBillPreviewReady);
+        confirm.textContent = channelBillPreviewReady ? "查看預覽" : "確認並預覽";
+        document.getElementById("channelBillSaveActions").classList.toggle("hidden", creating && !channelBillPreviewReady);
+        if (creating && !channelBillPreviewReady) document.getElementById("channelBillPreview").classList.add("hidden");
+      }
     }
 
     function renderChannelBillPreview() {
       const section = document.getElementById("channelBillPreview");
       const bar = document.getElementById("channelBillConfirmBar");
       const show = channelBillWizard.on && settleDetailMode === "edit";
-      if (section) section.classList.toggle("hidden", !show);
-      if (bar) bar.classList.toggle("hidden", !show);
-      if (!show) return;
+      const creating = isChannelBillCreating();
+      const showPreview = show && (!creating || channelBillPreviewReady);
+      if (section) section.classList.toggle("hidden", !showPreview);
+      if (bar) bar.classList.toggle("hidden", !show || creating);
+      if (!showPreview) return;
       const body = document.getElementById("channelBillPreviewBody");
       const head = document.getElementById("channelBillPreviewHead");
       const consign = channelBillWizard.flow === "寄倉";
@@ -25912,7 +26078,12 @@
       }));
       channelBillPreviewReady = false;
       channelBillPreviewSnapshot = [];
-      channelBillExpanded = new Set(settleRows.filter((row) => row.returnNo).map(channelBillGroupKey));
+      channelBillExpanded = new Set();
+      channelBillSourceTab = "ship";
+      document.querySelectorAll("[data-bill-more-filters]").forEach((button) => {
+        button.setAttribute("aria-expanded", "false");
+        button.closest(".filter").classList.remove("is-advanced-open");
+      });
       resetChannelBillDraftFilter();
       resetChannelBillReturnFilter();
       const invoiceMode = channelInvoiceMethod(channelName) === "system" ? "出貨時由系統開票" : "財務結算開票";
@@ -26667,6 +26838,34 @@
     document.getElementById("channelBillSaveDraft").addEventListener("click", saveChannelBillDraft);
     document.getElementById("channelBillSubmit").addEventListener("click", submitChannelBill);
     document.getElementById("channelBillConfirmPreview").addEventListener("click", confirmChannelBillPreview);
+    document.getElementById("channelBillConfirmFromSummary").addEventListener("click", () => {
+      if (!channelBillPreviewReady) confirmChannelBillPreview();
+      if (channelBillPreviewReady) {
+        document.getElementById("channelBillPreviewTitle").focus({ preventScroll: true });
+        document.getElementById("channelBillPreview").scrollIntoView({ block: "start" });
+      }
+    });
+    const channelBillTabs = document.getElementById("channelBillTabs");
+    channelBillTabs.addEventListener("click", (event) => {
+      const tab = event.target.closest("[data-channel-bill-tab]");
+      if (!tab) return;
+      channelBillSourceTab = tab.dataset.channelBillTab;
+      syncChannelBillCreateWorkspace();
+    });
+    channelBillTabs.addEventListener("keydown", (event) => {
+      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+      event.preventDefault();
+      const pickShip = event.key === "Home" || (event.key !== "End" && channelBillSourceTab === "return");
+      const tab = document.getElementById(pickShip ? "channelBillShipTab" : "channelBillReturnTab");
+      tab.click();
+      tab.focus();
+    });
+    document.querySelectorAll("[data-bill-more-filters]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const open = button.closest(".filter").classList.toggle("is-advanced-open");
+        button.setAttribute("aria-expanded", String(open));
+      });
+    });
     document.getElementById("channelBillDraftApply").addEventListener("click", () => {
       channelBillApplied = true;
       renderChannelBillDraft();
@@ -26733,7 +26932,7 @@
       if (!groupBox) return;
       const key = groupBox.dataset.billGroupCheck;
       const on = groupBox.checked;
-      if (on) channelBillExpanded.add(key);
+      if (on && !isChannelBillCreating()) channelBillExpanded.add(key);
       settleRows.forEach((row) => {
         if (channelBillGroupKey(row) !== key || row.remain <= 0) return;
         row.checked = on;
