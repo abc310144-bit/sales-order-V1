@@ -9,7 +9,7 @@ function setup(){const els={},alerts=[];const c=vm.createContext({Number,String,
  pdfMoney:(n,d)=>Number(n).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}),
  escapeHtml:x=>String(x??''),formatBillSettlePeriod:()=> '2026年11月',statusTag:x=>x,
  isFinanceRole:()=>true,alert:x=>alerts.push(x),persistDemoData:()=>{throw Error('must not persist');},
- settlementRecords:[],monthlyBillViewId:'B',currentRole:'財務',financeWorkingLines:[],monthlyBillPage:1,monthlyBillResults:[],
+ settlementRecords:[],financeRecords:[],financeComposer:{draft:null},monthlyBillViewId:'B',currentRole:'財務',financeWorkingLines:[],monthlyBillPage:1,monthlyBillResults:[],
  isMonthlySettleChannel:()=>false,lineShipInvoice:line=>line.invoiceNo ? {no:line.invoiceNo,date:line.invoiceDate} : null,
  settleLineTaxFields:line=>({untaxed:line.price,taxed:line.priceTaxed,tax:line.tax,amount:line.amount}),
  });
@@ -17,7 +17,7 @@ function setup(){const els={},alerts=[];const c=vm.createContext({Number,String,
   'financeAmountText','settlementAmountSign','settlementAmountHtml','financeSettlementTwd','financeLineAmounts','financeWorkingTotal','financeSettlementAction','financeCanEdit',
   'settlementSignedQty','channelInvoiceMethod','billUsesShipInvoices','billRequiresFinanceInvoice','validateSettlementInvoiceFile',
   'monthlyBillDocument','fillMonthlyBillFilterOptions','getMonthlyBillFiltered','renderMonthlyBillTable','renderMonthlyBillPage',
-  'confirmFinanceSettlement','saveFinanceSettlement'].map(source).join('\n'),c);
+  'confirmFinanceSettlement','financeBillById','saveFinanceDocument','saveFinanceSettlement'].map(source).join('\n'),c);
  return {c,els,alerts};
 }
 test('finance reads the saved TWD total and displays an integer without recomputing order prices',()=>{
@@ -46,7 +46,7 @@ test('document filter uses the displayed type and the appropriate document date'
  const docType=c.document.getElementById('monthlyBillFilterDocumentType');
  const docDate=c.document.getElementById('monthlyBillFilterDocumentDate');
  const base={channelName:'TWD',status:'待結算',settlementAmountTwd:-100};
- c.settlementRecords=[
+ c.financeRecords=[
   {...base,id:'pending'},
   {...base,id:'allowance',status:'已結算',allowance:{no:'CN-9',date:'2026-11-30'}},
   {...base,id:'zero',settlementAmountTwd:0},
@@ -127,6 +127,38 @@ test('finance quantity edits do not reprice; gross edits derive net and tax with
  assert.equal(edited.taxed,-100);assert.equal(edited.untaxed,-95.24);assert.equal(edited.tax,-4.76);
  assert.equal(c.financeLineAmounts(bill,{...line,gift:true}).taxed,0);
 });
+test('buyout uses shipment invoices for nonmonthly channels and finance invoices for monthly channels',()=>{
+ const {c}=setup();
+ c.channelProfiles.USD.acceptFlow='買斷';
+ c.channelProfiles.TWD.acceptFlow='買斷';
+ c.isMonthlySettleChannel=name=>c.channelProfiles[name].monthlySettle;
+ assert.equal(c.channelInvoiceMethod('USD'),'system');
+ assert.equal(c.channelInvoiceMethod('TWD'),'finance');
+ assert.equal(c.financeSettlementAction({channelName:'USD'},100),'confirm');
+ assert.equal(c.financeSettlementAction({channelName:'TWD'},100),'invoice');
+});
+
+test('checked buyout rejection returns are audit rows and the final return unit price and deduction are separate',()=>{
+ const {c}=setup();
+ c.financeComposer.unitPrices=new Map([['return-item',80]]);
+ vm.runInContext(['financeLineQty','financeAllocations','financeComposerTotal'].map(source).join('\n'),c);
+ const bill={channelName:'TWD',currency:'TWD'};
+ const rejection={returnNo:'RT-1',returnKind:'驗退',qty:2,priceTaxed:100};
+ const overWindow={returnNo:'RT-2',returnKind:'過允收退',qty:2,priceTaxed:100,price:95.24};
+ const allocate=(line,id)=>c.financeAllocations({
+   id,line,sources:[{line,bill,used:0,available:line.qty}],
+ },line.qty)[0];
+ const excluded=allocate(rejection,'audit-item');
+ const repriced=allocate(overWindow,'return-item');
+ assert.equal(c.settlementSignedQty(rejection,2),0);
+ assert.equal(c.financeLineQty(excluded),0);
+ assert.equal(excluded.qty,2);
+ assert.equal(excluded.financeSourceTotal,0);
+ assert.equal(repriced.financeQty,-2);
+ assert.equal(repriced.financeSourceTotal,-160);
+ assert.equal(c.financeComposerTotal([{financeSourceTotal:1000},excluded,repriced],[{amount:30}]),810);
+});
+
 test('settlement accepts negative totals and totals rounded to zero',()=>{
  const {c}=setup();
  Object.assign(c,{channelBillWizard:{channel:'USD',currency:'USD'},channelBillContractCurrency:()=> 'USD',
