@@ -25393,7 +25393,7 @@
       const isBuyout = channelBillWizard.flow === "買斷";
       const qtyCell = readonly
         ? `<td class="num">${escapeHtml(row.settleQty || 0)}</td>`
-        : `<td><input type="number" min="0" max="${escapeHtml(row.remain)}" step="1" data-settle-qty="1" value="${escapeHtml(row.settleQty)}"${canFill && row.checked ? "" : " disabled"} /><span class="acc-sub">${canFill ? `可結上限：${escapeHtml(row.remain)}` : "無可結數量"}</span></td>`;
+        : `<td><input type="number" min="0" max="${escapeHtml(row.remain)}" step="1" data-settle-qty="1" value="${escapeHtml(row.settleQty)}"${canFill && row.checked ? "" : " disabled"} />${canFill ? "" : '<span class="acc-sub">無可結數量</span>'}</td>`;
       const checkCell = readonly ? "" : `<td class="col-check"><input type="checkbox" data-settle-check="1"${row.checked ? " checked" : ""}${canFill ? "" : " disabled"} /></td>`;
       return `
         <tr class="bill-child" data-bill-child="${escapeHtml(channelBillGroupKey(row))}" data-settle-id="${escapeHtml(row.id)}">
@@ -25492,7 +25492,7 @@
         : `<td><input type="text" maxlength="${SETTLE_REMARK_MAX}" data-settle-remark="1" value="${escapeHtml(remark)}" placeholder="最多 ${SETTLE_REMARK_MAX} 字"${canFill ? "" : " disabled"} /></td>`;
       const qtyCell = readonly
         ? `<td class="num">${escapeHtml(row.settleQty || 0)}</td>`
-        : `<td><input type="number" min="0" max="${escapeHtml(row.remain)}" step="1" data-settle-qty="1" value="${escapeHtml(row.settleQty)}"${canFill && row.checked ? "" : " disabled"} />${canFill ? `<span class="acc-sub">可結上限：${escapeHtml(row.remain)}</span>` : `<span class="acc-sub">無可結數量</span>`}</td>`;
+        : `<td><input type="number" min="0" max="${escapeHtml(row.remain)}" step="1" data-settle-qty="1" value="${escapeHtml(row.settleQty)}"${canFill && row.checked ? "" : " disabled"} />${canFill ? "" : '<span class="acc-sub">無可結數量</span>'}</td>`;
       return `
         <tr data-settle-id="${escapeHtml(row.id)}">
           <td class="col-check"><input type="checkbox" data-settle-check="1"${row.checked ? " checked" : ""}${canFill ? "" : " disabled"} /></td>
@@ -25520,7 +25520,7 @@
       const price = readonly ? detailMoneyText(row.unit) :
         `<input type="number" min="0" step="0.01" value="${escapeHtml(row.unit)}" data-consign-price aria-label="${escapeHtml(row.sku)} 商品報價">`;
       const quantity = readonly ? qty :
-        `<input type="number" min="0" step="1" value="${escapeHtml(qty)}" data-settle-qty aria-label="${escapeHtml(row.sku)} 本次結算數量"${row.checked ? "" : " disabled"}><span class="acc-sub">可結上限：${row.remain}</span>`;
+        `<input type="number" min="0" step="1" value="${escapeHtml(qty)}" data-settle-qty aria-label="${escapeHtml(row.sku)} 本次結算數量"${row.checked ? "" : " disabled"}>`;
       return `<tr data-settle-id="${escapeHtml(row.id)}">${check}
         <td>${escapeHtml(row.sku)}</td><td>${escapeHtml(row.name)}</td>
         <td class="num">${price}</td><td class="num">${closing}${!readonly && stock ? `<span class="acc-sub">本期期初：${stock.opening}</span>` : ""}</td>
