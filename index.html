@@ -21710,7 +21710,7 @@
       const rules = document.getElementById("channelBillImportRules");
       rules.classList.toggle("hidden", !(target === "settle" && channelBillWizard.on));
       rules.textContent = consign
-        ? "以 SKU 與單價分列。本月銷貨填各單價的數量，同一 SKU 的進貨、退貨及存貨填相同數字，庫存只計一次。"
+        ? "進貨、退貨、銷貨及存貨均按 SKU 與單價填寫。同一 SKU、同一單價分多列時，銷貨加總，進貨、退貨及存貨填該組合的相同合計數字。"
         : "除 SKU 外皆必填；結算數量須為正整數。匯入成功會取代目前勾選；任一列錯誤，整份不匯入。";
       document.getElementById("accImportModal").classList.remove("hidden");
     }
@@ -24531,7 +24531,7 @@
     function buildChannelBillDraftRows(channelName, flow) {
       const rows = buildChannelBillReturnRows(channelName);
       if (flow === "寄倉") {
-        rows.push(...consignCatalog(channelName).map((item) => consignProductRow(channelName, item, channelSupplyQuoteAmount(item))));
+        rows.push(...consignProductsForBill(channelName));
         return rows;
       }
       const requireTransferDelivery = flow === "轉單";
@@ -24718,6 +24718,11 @@
       "實體-PW健身工廠": { "um-1002": 100, "um-3305": 100 },
       "百貨-新光三越": { "um-1001": 100 },
     };
+    const consignDemoPriceStock = [
+      { channel: "實體-PW健身工廠", sku: "UM-1002", unit: 10, qty: 2 },
+      { channel: "實體-PW健身工廠", sku: "UM-1002", unit: 10, qty: 3 },
+      { channel: "實體-PW健身工廠", sku: "UM-1002", unit: 20, qty: 10 },
+    ];
     let consignBillStock = {};
     let consignPendingImport = null;
 
@@ -24729,34 +24734,75 @@
       return normalizeSku(sku).toLowerCase();
     }
 
-    function consignStockKey(channel, sku) {
-      return JSON.stringify([channel, consignSkuKey(sku)]);
+    function consignPriceKey(sku, unit) {
+      return JSON.stringify([consignSkuKey(sku), roundDetailMoney(unit)]);
     }
 
-    function consignBalance(channel, sku) {
+    function consignStockKey(channel, sku, unit) {
+      const key = [channel, consignSkuKey(sku)];
+      if (unit != null) key.push(roundDetailMoney(unit));
+      return JSON.stringify(key);
+    }
+
+    function consignUsesDefaultUnit(channel, sku, unit) {
+      return roundDetailMoney(unit) === roundDetailMoney(channelSupplyQuoteAmount(channelSupplyRowOf(channel, sku)));
+    }
+
+    function consignBillStockEntry(channel, sku, unit, stock = consignBillStock) {
+      return stock[consignPriceKey(sku, unit)]
+        ?? (consignUsesDefaultUnit(channel, sku, unit) ? stock[consignSkuKey(sku)] : undefined);
+    }
+
+    function consignBalance(channel, sku, unit) {
+      const saved = consignInventory[consignStockKey(channel, sku, unit)]?.closing;
+      if (saved != null) return saved;
+      const key = consignPriceKey(sku, unit);
+      const demoRows = consignDemoPriceStock.filter((entry) =>
+        entry.channel === channel && consignPriceKey(entry.sku, entry.unit) === key);
+      if (demoRows.length) return demoRows.reduce((sum, entry) => sum + entry.qty, 0);
+      // Inventory saved before price-level stock belongs to the catalogue price only.
+      if (!consignUsesDefaultUnit(channel, sku, unit)) return 0;
       return consignInventory[consignStockKey(channel, sku)]?.closing
         ?? consignOpeningStock[channel]?.[consignSkuKey(sku)] ?? 0;
     }
 
-    function consignHeldQty(channel, sku, excludeBill) {
+    function consignHeldQty(channel, sku, unit, excludeBill) {
+      const key = consignPriceKey(sku, unit);
       return settlementRecords.filter((bill) => bill.type === "寄倉" && bill.channelName === channel
         && bill.qtyHeld && String(bill.id) !== String(excludeBill || ""))
         .flatMap((bill) => bill.lines || [])
-        .filter((line) => !line.returnNo && consignSkuKey(line.sku) === consignSkuKey(sku))
+        .filter((line) => !line.returnNo && consignPriceKey(line.sku, line.unit ?? line.priceTaxed) === key)
         .reduce((total, line) => total + Math.max(0, Number(line.qty) - (Number(line.financeRejectedQty) || 0)), 0);
     }
 
-    function consignSettlementLimit(channel, sku) {
-      const opening = consignBillStock[consignSkuKey(sku)]?.opening ?? consignBalance(channel, sku);
-      return Math.max(0, opening - consignHeldQty(channel, sku, channelBillWizard.editId));
+    function consignSettlementLimit(channel, sku, unit) {
+      const opening = consignBillStockEntry(channel, sku, unit)?.opening ?? consignBalance(channel, sku, unit);
+      return Math.max(0, opening - consignHeldQty(channel, sku, unit, channelBillWizard.editId));
     }
 
     function consignProductRow(channel, item, unit) {
       return {
-        id: JSON.stringify([consignSkuKey(item.sku), unit]), key: "sku:" + consignSkuKey(item.sku),
+        id: consignPriceKey(item.sku, unit), key: "sku:" + consignSkuKey(item.sku),
         channelName: channel, consign: true, orderNo: "", shipNo: "", sku: item.sku,
         name: item.name, unit, priceTaxed: unit, checked: false, settleQty: 0, remain: 0, remark: "",
       };
+    }
+
+    function consignProductsForBill(channel) {
+      const unitsBySku = new Map();
+      const stockPrices = [
+        ...consignDemoPriceStock.map((entry) => [entry.channel, consignSkuKey(entry.sku), entry.unit]),
+        ...Object.keys(consignInventory).map((key) => JSON.parse(key)),
+      ];
+      for (const [stockChannel, sku, unit] of stockPrices) {
+        if (stockChannel !== channel || unit == null) continue;
+        if (!unitsBySku.has(sku)) unitsBySku.set(sku, new Set());
+        unitsBySku.get(sku).add(unit);
+      }
+      return consignCatalog(channel).flatMap((item) => {
+        const units = new Set([roundDetailMoney(channelSupplyQuoteAmount(item)), ...(unitsBySku.get(consignSkuKey(item.sku)) || [])]);
+        return [...units].map((unit) => consignProductRow(channel, item, unit));
+      });
     }
 
     function prepareConsignImport(matrix, channel) {
@@ -24786,14 +24832,16 @@
         const incoming = Number(record.incoming);
         const returned = Number(record.returned);
         const reported = Number(record.reported);
-        const existing = stock.get(sku);
+        const unit = Number(record.unit);
+        const priceKey = consignPriceKey(sku, unit);
+        const existing = stock.get(priceKey);
         if (existing && (existing.incoming !== incoming || existing.returned !== returned || existing.reported !== reported)) {
-          return { error: error + "同一 SKU 的進貨、退貨及存貨須一致" };
+          return { error: error + "同一 SKU、同一單價的進貨、退貨及存貨須一致" };
         }
-        const entry = existing || { sku: item.sku, incoming, returned, reported, sold: 0, opening: consignBalance(channel, sku) };
+        const entry = existing || { sku: item.sku, unit, incoming, returned, reported, sold: 0, opening: consignBalance(channel, sku, unit) };
         entry.sold += Number(record.sold);
-        stock.set(sku, entry);
-        lines.push({ item, unit: Number(record.unit), qty: Number(record.sold) });
+        stock.set(priceKey, entry);
+        lines.push({ item, unit, qty: Number(record.sold) });
       }
       for (const entry of stock.values()) {
         entry.calculated = entry.opening + entry.incoming - entry.returned - entry.sold;
@@ -24805,7 +24853,7 @@
 
     function commitConsignImport(batch, corrections) {
       if (batch.channel !== channelBillWizard.channel
-        || batch.stock.some((entry) => consignBalance(batch.channel, entry.sku) !== entry.opening)) {
+        || batch.stock.some((entry) => consignBalance(batch.channel, entry.sku, entry.unit) !== entry.opening)) {
         alert("期初庫存已更新，請重新匯入");
         return false;
       }
@@ -24814,9 +24862,10 @@
       const draftStock = { ...consignBillStock };
       const timestamp = nowStamp();
       for (const entry of batch.stock) {
-        const id = consignStockKey(batch.channel, entry.sku);
+        const id = consignStockKey(batch.channel, entry.sku, entry.unit);
         const sku = consignSkuKey(entry.sku);
-        const correction = corrections.get(sku);
+        const priceKey = consignPriceKey(sku, entry.unit);
+        const correction = corrections.get(priceKey);
         if (entry.calculated !== entry.reported && (correction?.closing !== entry.reported || !correction.reason)) return false;
         const closing = correction?.closing ?? entry.calculated;
         const audit = correction ? { at: timestamp, operator: currentRole, before: entry.calculated, after: closing, reason: correction.reason } : null;
@@ -24824,9 +24873,10 @@
           closing,
           corrections: [...(previous[id]?.corrections || []), ...(audit ? [audit] : [])],
         };
-        const current = draftStock[sku];
-        draftStock[sku] = {
-          sku: entry.sku, opening: current?.opening ?? entry.opening, closing,
+        const current = consignBillStockEntry(batch.channel, sku, entry.unit, draftStock);
+        if (current && current === draftStock[sku]) delete draftStock[sku];
+        draftStock[priceKey] = {
+          sku: entry.sku, unit: entry.unit, opening: current?.opening ?? entry.opening, closing,
           returned: (current?.returned || 0) + entry.returned,
         };
       }
@@ -24856,8 +24906,8 @@
       consignPendingImport = batch;
       const fields = document.getElementById("consignStockCorrectionFields");
       fields.innerHTML = batch.stock.filter((entry) => entry.calculated !== entry.reported).map((entry) =>
-        `<fieldset data-correction-sku="${escapeHtml(consignSkuKey(entry.sku))}">
-          <legend>${escapeHtml(entry.sku)}｜系統試算 ${entry.calculated}｜通路期末 ${entry.reported}</legend>
+        `<fieldset data-correction-price-key="${escapeHtml(consignPriceKey(entry.sku, entry.unit))}">
+          <legend>${escapeHtml(entry.sku)} · ${detailMoneyText(entry.unit)}｜系統試算 ${entry.calculated}｜通路期末 ${entry.reported}</legend>
           <label>修正後的 X <input name="closing" type="number" min="0" step="1" required></label>
           <label>原因 <input name="reason" type="text" required></label>
         </fieldset>`).join("");
@@ -24877,15 +24927,15 @@
       const corrections = new Map();
       const fields = document.querySelectorAll("#consignStockCorrectionFields fieldset");
       for (const field of fields) {
-        const sku = field.dataset.correctionSku;
+        const priceKey = field.dataset.correctionPriceKey;
         const closing = Number(field.querySelector('[name="closing"]').value);
         const reason = field.querySelector('[name="reason"]').value.trim();
-        const entry = consignPendingImport.stock.find((item) => consignSkuKey(item.sku) === sku);
+        const entry = consignPendingImport.stock.find((item) => consignPriceKey(item.sku, item.unit) === priceKey);
         if (closing !== entry.reported || !reason) {
           document.getElementById("consignStockCorrectionError").textContent = entry.sku + "：請填入與本月存貨一致的修正值及原因";
           return;
         }
-        corrections.set(sku, { closing, reason });
+        corrections.set(priceKey, { closing, reason });
       }
       if (commitConsignImport(consignPendingImport, corrections)) closeConsignStockCorrection();
     }
@@ -25550,8 +25600,8 @@
     function consignProductRowHtml(row) {
       const readonly = isSettleDetailReadonly();
       const qty = channelBillShownQty(row);
-      const stock = consignBillStock[consignSkuKey(row.sku)];
-      const closing = readonly && row.closing != null ? row.closing : consignBalance(row.channelName, row.sku);
+      const stock = consignBillStockEntry(row.channelName, row.sku, row.unit);
+      const closing = readonly && row.closing != null ? row.closing : consignBalance(row.channelName, row.sku, row.unit);
       const check = readonly ? "" : `<td class="col-check"><input type="checkbox" data-settle-check aria-label="勾選 ${escapeHtml(row.sku)}（${escapeHtml(row.unit)}）"${row.checked ? " checked" : ""}${!row.checked && row.remain <= 0 ? " disabled" : ""}></td>`;
       const price = readonly ? detailMoneyText(row.unit) :
         `<input type="number" min="0" step="0.01" value="${escapeHtml(row.unit)}" data-consign-price aria-label="${escapeHtml(row.sku)} 商品報價">`;
@@ -25571,10 +25621,16 @@
         const sku = consignSkuKey(row.sku);
         picked.set(sku, (picked.get(sku) || 0) + row.settleQty);
       }
-      const skus = new Set([...Object.keys(expected), ...picked.keys()]);
+      const expectedBySku = new Map();
+      for (const entry of Object.values(expected)) {
+        const sku = consignSkuKey(entry.sku);
+        const count = (expectedBySku.get(sku)?.returned || 0) + (Number(entry.returned) || 0);
+        expectedBySku.set(sku, { sku: entry.sku, returned: count });
+      }
+      const skus = new Set([...expectedBySku.keys(), ...picked.keys()]);
       return [...skus].map((sku) => ({
-        sku: expected[sku]?.sku || sku,
-        expected: expected[sku]?.returned || 0,
+        sku: expectedBySku.get(sku)?.sku || sku,
+        expected: expectedBySku.get(sku)?.returned || 0,
         selected: picked.get(sku) || 0,
       }));
     }
@@ -25649,7 +25705,7 @@
       syncChannelBillCreateWorkspace();
       if (channelBillWizard.flow === "寄倉" && settleDetailMode === "edit") {
         for (const row of settleRows) {
-          if (!row.returnNo) row.remain = consignSettlementLimit(row.channelName, row.sku);
+          if (!row.returnNo) row.remain = consignSettlementLimit(row.channelName, row.sku, row.unit);
         }
       }
       const body = document.getElementById("channelSettleDetailBody");
@@ -26253,11 +26309,11 @@
           }
           continue;
         }
-        const key = consignSkuKey(row.sku);
+        const key = consignPriceKey(row.sku, row.unit);
         const qty = (sales.get(key) || 0) + row.settleQty;
-        const limit = consignSettlementLimit(row.channelName, row.sku);
+        const limit = consignSettlementLimit(row.channelName, row.sku, row.unit);
         if (!Number.isSafeInteger(qty) || qty > limit) {
-          alert(row.sku + " 的本次結算數量超過可結上限 " + limit);
+          alert(row.sku + "（單價 " + detailMoneyText(row.unit) + "）的本次結算數量超過可結上限 " + limit);
           return null;
         }
         sales.set(key, qty);
@@ -26275,7 +26331,7 @@
           returnNo: row.returnNo, returnDocNo: row.returnDocNo, returnKind: row.returnKind, inboundAt: row.inboundAt, actualReturnQty: row.returnNo ? row.acceptQty : undefined,
           key: row.key, sku: row.sku, name: row.name, qty, gift: !!row.gift,
           consign: row.consign, unit: row.unit,
-          closing: row.consign && !row.returnNo ? consignBalance(row.channelName, row.sku) : undefined,
+          closing: row.consign && !row.returnNo ? consignBalance(row.channelName, row.sku, row.unit) : undefined,
           price: parts.untaxed, priceTaxed: parts.taxed, tax: parts.tax,
           amount: channelBillLineTaxed(row, qty), remark: normalizeSettleRemark(row.remark),
           groupRemark: normalizeSettleRemark(channelBillGroupRemarks[channelBillGroupKey(row)]) };
@@ -26464,7 +26520,7 @@
         "實際驗收／退貨數量", "本次結算數量", `本次結算金額（${currency}）`, "品項備註", "單據備註"];
       const rows = consign ? selected.map((row) => [
         row.returnKind || "出貨", row.returnNo || "", row.sku, row.name, row.returnNo ? "" : row.unit,
-        row.returnNo ? "" : consignBalance(row.channelName, row.sku), row.returnNo ? row.settleQty : "",
+        row.returnNo ? "" : consignBalance(row.channelName, row.sku, row.unit), row.returnNo ? row.settleQty : "",
         settlementSignedQty(row, row.settleQty), row.returnNo ? "" : channelBillLineTaxed(row, row.settleQty),
       ]) : selected.map((row) => [
         row.returnNo ? "退貨單" : "出貨單", row.orderNo, row.poDocNo || "-", row.returnNo || row.shipNo || "", row.returnDocNo || "-", row.sku, row.name,
@@ -27066,7 +27122,7 @@
       if (!row) return;
       const raw = event.target.value.trim();
       const unit = Number(raw);
-      const id = JSON.stringify([consignSkuKey(row.sku), unit]);
+      const id = consignPriceKey(row.sku, unit);
       if (!/^\d+(?:\.\d{1,2})?$/.test(raw) || !Number.isSafeInteger(Math.round(unit * 100))
         || settleRows.some((item) => item !== row && item.id === id)) {
         event.target.value = row.unit;
