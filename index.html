@@ -25943,9 +25943,7 @@
       const confirm = document.getElementById("channelBillConfirmFromSummary");
       if (confirm) {
         const creating = isChannelBillCreating();
-        confirm.classList.toggle("hidden", !creating);
-        confirm.classList.toggle("btn-primary", !channelBillPreviewReady);
-        confirm.textContent = channelBillPreviewReady ? "查看預覽" : "確認並預覽";
+        confirm.classList.toggle("hidden", !creating || channelBillPreviewReady);
         document.getElementById("channelBillSaveActions").classList.toggle("hidden", creating && !channelBillPreviewReady);
         if (creating && !channelBillPreviewReady) document.getElementById("channelBillPreview").classList.add("hidden");
       }
