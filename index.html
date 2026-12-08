@@ -2756,11 +2756,6 @@
       color: var(--text-3);
     }
     .acc-sub.is-settled { color: #531dab; }
-    #page-channel-settle-detail.is-bill-create.active {
-      display: flex;
-      flex-direction: column;
-      min-height: 100%;
-    }
     #channelBillCreateFrame.is-framed {
       border: 1px solid var(--border);
       padding: 16px 16px 12px;
@@ -2821,23 +2816,15 @@
     .bill-more-filters {
       margin-right: auto;
     }
-    .is-bill-create #channelBillFoot {
-      position: sticky;
-      bottom: 0;
-      z-index: 30;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      margin: auto 0 0;
-      padding: 12px 16px;
-      border: 1px solid #dce6f1;
-      border-radius: 8px;
-      background: #f7fbff;
-      box-shadow: 0 -4px 18px rgb(0 35 70 / 8%);
+    .bill-source-pager {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 12px;
+      color: var(--text-2);
     }
-    .bill-live-values { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 24px; }
-    .bill-live-metric { display: grid; gap: 3px; color: #42546a; font-size: 12px; }
-    .bill-live-metric strong { color: #213850; font-size: 16px; font-variant-numeric: tabular-nums; }
-    .bill-live-amount strong { color: #0957a7; font-size: 22px; }
+    .bill-source-confirm { margin: 0; padding: 0 20px 16px; }
     .is-bill-create #channelBillPreview {
       scroll-margin-top: 16px;
       margin: 0 0 24px;
@@ -2847,7 +2834,6 @@
     }
     @media (max-width: 800px) {
       .is-bill-create .bill-workspace-panel .filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .bill-live-values { gap: 8px 16px; }
     }
     .bill-multi { position: relative; }
     .bill-multi:focus-within { z-index: 40; }
@@ -3732,6 +3718,11 @@
               <tbody id="channelSettleDetailBody"></tbody>
             </table>
           </div>
+           <nav class="bill-source-pager hidden" id="channelBillShipPager" aria-label="出貨或結算商品分頁">
+             <button class="btn" type="button" data-bill-page-step="-1">上一頁</button>
+             <span aria-live="polite"></span>
+             <button class="btn" type="button" data-bill-page-step="1">下一頁</button>
+           </nav>
            </section>
            <section class="bill-workspace-panel hidden" id="channelBillReturnSection">
             <h3 class="ship-settings-col-title">退貨單</h3>
@@ -3784,8 +3775,16 @@
                 <tbody id="channelBillReturnBody"></tbody>
               </table>
             </div>
-          </section>
-          <div class="bill-confirm-bar hidden" id="channelBillConfirmBar">
+             <nav class="bill-source-pager hidden" id="channelBillReturnPager" aria-label="退貨單分頁">
+               <button class="btn" type="button" data-bill-page-step="-1">上一頁</button>
+               <span aria-live="polite"></span>
+               <button class="btn" type="button" data-bill-page-step="1">下一頁</button>
+             </nav>
+           </section>
+           <div class="bill-confirm-bar bill-source-confirm hidden" id="channelBillSourceConfirm">
+             <button type="button" class="btn btn-primary" id="channelBillConfirmCreate" aria-controls="channelBillPreview">確認並預覽</button>
+           </div>
+           <div class="bill-confirm-bar hidden" id="channelBillConfirmBar">
             <button type="button" class="btn btn-primary" id="channelBillConfirmPreview">確定</button>
           </div>
           </div>
@@ -3817,13 +3816,9 @@
             </div>
           </section>
           <div id="channelBillFoot" class="po-wizard-foot">
-             <div class="hidden" id="channelBillLiveSummary" aria-live="polite"></div>
             <div class="po-wizard-foot-right">
-               <button type="button" class="btn btn-primary hidden" id="channelBillConfirmFromSummary" aria-controls="channelBillPreview">確認並預覽</button>
-               <div class="po-wizard-foot-right" id="channelBillSaveActions">
-                 <button type="button" class="btn" id="channelBillSaveDraft">儲存為草稿</button>
-                 <button type="button" class="btn btn-primary hidden" id="channelBillSubmit">送出結算申請</button>
-               </div>
+               <button type="button" class="btn" id="channelBillSaveDraft">儲存為草稿</button>
+               <button type="button" class="btn btn-primary hidden" id="channelBillSubmit">送出結算申請</button>
             </div>
           </div>
         </div>
@@ -24998,6 +24993,7 @@
       const shipmentRows = settleRows.filter((row) => !row.returnNo);
       if (settleDetailMode === "view") return shipmentRows;
       if (settleDetailMode === "preview") return shipmentRows.filter((row) => row.checked && row.settleQty > 0);
+      if (isChannelBillCreating()) return channelBillRowsWithPins(shipmentRows, channelBillRowMatchesFilter);
       if (channelBillWizard.on && settleDetailMode === "edit") {
         const pinned = shipmentRows.filter((row) => row.checked);
         const pinnedIds = new Set(pinned.map((row) => row.id));
@@ -25027,8 +25023,9 @@
     function channelBillVisibleReturnRows() {
       const returns = settleRows.filter((row) => row.returnNo);
       if (settleDetailMode === "view") return returns;
-      return returns.filter((row) => row.checked).concat(
-        returns.filter((row) => !row.checked && channelBillReturnMatchesFilter(row, channelBillAppliedReturnFilter)));
+      const matches = (row) => channelBillReturnMatchesFilter(row, channelBillAppliedReturnFilter);
+      if (isChannelBillCreating()) return channelBillRowsWithPins(returns, matches);
+      return returns.filter((row) => row.checked).concat(returns.filter((row) => !row.checked && matches(row)));
     }
 
     function channelBillReturnSelectionRows(visibleRows) {
@@ -25207,16 +25204,56 @@
     }
 
     let channelBillSourceTab = "ship";
+    const CHANNEL_BILL_PAGE_SIZE = 20;
+    const channelBillSourcePages = { ship: 1, return: 1 };
+    const channelBillRenderedRows = { ship: [], return: [] };
+    const channelBillPinnedOrder = new Set();
 
     function isChannelBillCreating() {
       return channelBillWizard.on && settleDetailMode === "edit" && !channelBillWizard.editId;
+    }
+
+    function channelBillRowsWithPins(rows, matches) {
+      const keyOf = (row) => row.consign ? row : channelBillGroupKey(row);
+      const pinned = new Map();
+      for (const row of rows) {
+        const key = keyOf(row);
+        if (row.checked || normalizeSettleRemark(row.remark) || row.priceEdited || normalizeSettleRemark(channelBillGroupRemarks[key])) {
+          pinned.set(key, []);
+          channelBillPinnedOrder.add(key);
+        }
+      }
+      const rest = [];
+      for (const row of rows) {
+        const key = keyOf(row);
+        if (pinned.has(key)) pinned.get(key).push(row);
+        else {
+          channelBillPinnedOrder.delete(key);
+          if (matches(row)) rest.push(row);
+        }
+      }
+      return [...channelBillPinnedOrder].flatMap((key) => pinned.get(key) || []).concat(rest);
+    }
+
+    function channelBillSourcePage(tab, entries) {
+      const pager = document.getElementById(tab === "ship" ? "channelBillShipPager" : "channelBillReturnPager");
+      const creating = isChannelBillCreating();
+      const pages = Math.max(1, Math.ceil(entries.length / CHANNEL_BILL_PAGE_SIZE));
+      pager.classList.toggle("hidden", !creating || pages <= 1);
+      if (!creating) return entries;
+      const page = Math.min(Math.max(channelBillSourcePages[tab], 1), pages);
+      channelBillSourcePages[tab] = page;
+      pager.querySelector("span").textContent = `第 ${page} / ${pages} 頁`;
+      pager.querySelector('[data-bill-page-step="-1"]').disabled = page === 1;
+      pager.querySelector('[data-bill-page-step="1"]').disabled = page === pages;
+      const offset = (page - 1) * CHANNEL_BILL_PAGE_SIZE;
+      return entries.slice(offset, offset + CHANNEL_BILL_PAGE_SIZE);
     }
 
     function syncChannelBillCreateWorkspace() {
       const creating = isChannelBillCreating();
       document.getElementById("page-channel-settle-detail").classList.toggle("is-bill-create", creating);
       document.getElementById("channelBillTabs").classList.toggle("hidden", !creating);
-      document.getElementById("channelBillLiveSummary").classList.toggle("hidden", !creating);
       document.getElementById("channelBillShipTabLabel").textContent = channelBillWizard.flow === "寄倉" ? "結算商品" : "出貨單";
       for (const tab of document.querySelectorAll("[data-channel-bill-tab]")) {
         const selected = tab.dataset.channelBillTab === channelBillSourceTab;
@@ -25238,21 +25275,11 @@
       }
     }
 
-    function renderChannelBillLiveSummary(rows) {
-      const consign = channelBillWizard.flow === "寄倉";
+    function renderChannelBillTabCounts(rows) {
       const qty = channelBillQuantityTotals(rows);
       document.getElementById("channelBillShipTabCount").textContent = `${qty.shipped.toLocaleString("zh-TW")} 件`;
       document.getElementById("channelBillReturnTabCount").textContent = `${qty.returned.toLocaleString("zh-TW")} 件`;
-      const currency = channelBillContractCurrency();
-      const sales = rows.filter((row) => !row.returnNo);
-      const returns = rows.filter((row) => row.returnNo);
-      const money = (amount) => escapeHtml(currencyMoneyText(amount, currency));
-      document.getElementById("channelBillLiveSummary").innerHTML = `<div class="bill-live-values">
-        <span class="bill-live-metric">${consign ? "銷貨" : "出貨"} · ${qty.shipped.toLocaleString("zh-TW")} 件<strong>${money(channelBillTotal(sales))}</strong></span>
-        <span class="bill-live-metric">退貨 · ${qty.returned.toLocaleString("zh-TW")} 件<strong>${consign ? "—" : money(channelBillTotal(returns))}</strong></span>
-        <span class="bill-live-metric bill-live-amount">本次總結算金額（${escapeHtml(currency)}）<strong>${money(channelBillTotal(rows))}</strong></span>
-      </div>${channelBillConversionHtml(rows)}`;
-      document.getElementById("channelBillConfirmFromSummary").disabled = !rows.length;
+      document.getElementById("channelBillConfirmCreate").disabled = !rows.length;
     }
 
     function renderChannelBillSummary() {
@@ -25271,7 +25298,7 @@
         const selected = settleSelectedRows();
         if (isChannelBillCreating()) {
           summary.innerHTML = "";
-          renderChannelBillLiveSummary(selected);
+          renderChannelBillTabCounts(selected);
           return;
         }
         const amount = channelBillTotal(selected);
@@ -25614,7 +25641,8 @@
         syncChannelBillParentChecks();
       }
       renderChannelBillSummary();
-      syncChannelBillCheckAll(channelBillVisibleRows());
+      const shipments = isChannelBillCreating() ? channelBillRenderedRows.ship : channelBillVisibleRows();
+      syncChannelBillCheckAll(shipments);
     }
 
     function renderChannelBillDraft() {
@@ -25628,25 +25656,30 @@
       const data = channelBillVisibleRows();
       const total = document.getElementById("channelSettleDetailTotal");
       const grouped = channelBillGroupMode();
+      const entries = grouped ? channelBillGroupsOf(data) : data;
+      const page = channelBillSourcePage("ship", entries);
+      const pageRows = grouped ? page.flatMap((group) => group.rows) : page;
+      channelBillRenderedRows.ship = pageRows;
       renderChannelBillHead();
       renderChannelBillSummary();
-      if (total) total.textContent = String(grouped ? channelBillGroupsOf(data).length : data.length);
-      syncChannelBillCheckAll(data);
+      if (total) total.textContent = String(entries.length);
+      syncChannelBillCheckAll(pageRows);
       syncChannelBillExportDeclUi();
       if (body) {
-        if (!data.length) {
+        if (!page.length) {
           body.innerHTML = `<tr class="empty-row"><td colspan="${channelBillColCount()}">${channelBillEmptyText()}</td></tr>`;
         } else if (grouped) {
-          body.innerHTML = channelBillGroupedRowsHtml(channelBillGroupsOf(data));
+          body.innerHTML = channelBillGroupedRowsHtml(page);
         } else if (channelBillIsShipFlow() && settleDetailMode === "preview") {
-          body.innerHTML = data.map((row) => channelBillPreviewRowHtml(row)).join("");
+          body.innerHTML = pageRows.map((row) => channelBillPreviewRowHtml(row)).join("");
         } else {
-          body.innerHTML = data.map((row) => channelBillFlatRowHtml(row)).join("");
+          body.innerHTML = pageRows.map((row) => channelBillFlatRowHtml(row)).join("");
         }
       }
       renderChannelBillReturns();
       syncChannelBillParentChecks();
       renderChannelBillPreview();
+      syncChannelBillActionButtons();
     }
 
     function renderChannelBillReturns() {
@@ -25654,29 +25687,33 @@
       const viewing = settleDetailMode === "view";
       const visibleRows = channelBillVisibleReturnRows();
       const consign = channelBillWizard.flow === "寄倉";
+      const entries = consign ? visibleRows : channelBillGroupsOf(visibleRows);
+      const page = channelBillSourcePage("return", entries);
+      const pageRows = consign ? page : page.flatMap((group) => group.rows);
+      channelBillRenderedRows.return = pageRows;
       document.getElementById("channelBillShipTitle").textContent = consign ? "結算商品" : "出貨單";
       renderConsignReturnMatch();
       if (consign) {
         document.getElementById("channelBillShipTitle").classList.toggle("hidden", !editing && !viewing);
         document.getElementById("channelBillReturnSection").classList.toggle("hidden", !editing && !viewing);
         document.getElementById("channelBillReturnFilter").classList.toggle("hidden", !editing);
-        document.getElementById("channelBillReturnTotal").textContent = String(new Set(visibleRows.map((row) => row.returnNo)).size);
+        const total = isChannelBillCreating() ? entries.length : new Set(visibleRows.map((row) => row.returnNo)).size;
+        document.getElementById("channelBillReturnTotal").textContent = String(total);
         document.getElementById("channelBillReturnHead").innerHTML = "<tr>" + (editing ? "<th>勾選</th>" : "")
           + "<th>退貨單編號</th><th>客戶訂單編號</th><th>類型</th><th>實際入庫時間</th><th>SKU</th><th>商品名稱</th><th>實際退貨數量</th><th>可選數量</th><th>已選退貨數量</th></tr>";
-        document.getElementById("channelBillReturnBody").innerHTML = visibleRows.length
-          ? visibleRows.map((row) => consignReturnRowHtml(row, !editing)).join("")
+        document.getElementById("channelBillReturnBody").innerHTML = pageRows.length
+          ? pageRows.map((row) => consignReturnRowHtml(row, !editing)).join("")
           : `<tr class="empty-row"><td colspan="${editing ? 10 : 9}">查無可結算退貨單</td></tr>`;
         return;
       }
-      const groups = channelBillGroupsOf(visibleRows);
       document.getElementById("channelBillShipTitle").classList.toggle("hidden", !editing && !viewing);
-      document.getElementById("channelBillReturnSection").classList.toggle("hidden", !editing && !(viewing && groups.length));
+      document.getElementById("channelBillReturnSection").classList.toggle("hidden", !editing && !(viewing && entries.length));
       document.getElementById("channelBillReturnFilter").classList.toggle("hidden", !editing);
-      document.getElementById("channelBillReturnTotal").textContent = String(groups.length);
+      document.getElementById("channelBillReturnTotal").textContent = String(entries.length);
       document.getElementById("channelBillReturnHead").innerHTML = channelBillGroupedHeadHtml(true, !editing);
-      if (editing) syncChannelBillCheckAll(channelBillReturnSelectionRows(visibleRows), "channelBillReturnCheckAll");
-      document.getElementById("channelBillReturnBody").innerHTML = groups.length
-        ? channelBillGroupedRowsHtml(groups)
+      if (editing) syncChannelBillCheckAll(channelBillReturnSelectionRows(pageRows), "channelBillReturnCheckAll");
+      document.getElementById("channelBillReturnBody").innerHTML = page.length
+        ? channelBillGroupedRowsHtml(page)
         : `<tr class="empty-row"><td colspan="${editing ? 13 : 12}">查無可結算退貨單</td></tr>`;
     }
 
@@ -25940,11 +25977,11 @@
       const submit = document.getElementById("channelBillSubmit");
       if (draft) draft.disabled = !editing;
       if (submit) submit.disabled = !editing;
-      const confirm = document.getElementById("channelBillConfirmFromSummary");
-      if (confirm) {
+      const confirmBar = document.getElementById("channelBillSourceConfirm");
+      if (confirmBar) {
         const creating = isChannelBillCreating();
-        confirm.classList.toggle("hidden", !creating || channelBillPreviewReady);
-        document.getElementById("channelBillSaveActions").classList.toggle("hidden", creating && !channelBillPreviewReady);
+        confirmBar.classList.toggle("hidden", !creating || channelBillPreviewReady);
+        document.getElementById("channelBillFoot").classList.toggle("hidden", !editing || (creating && !channelBillPreviewReady));
         if (creating && !channelBillPreviewReady) document.getElementById("channelBillPreview").classList.add("hidden");
       }
     }
@@ -26087,6 +26124,9 @@
       channelBillPreviewSnapshot = [];
       channelBillExpanded = new Set();
       channelBillSourceTab = "ship";
+      channelBillSourcePages.ship = 1;
+      channelBillSourcePages.return = 1;
+      channelBillPinnedOrder.clear();
       document.querySelectorAll("[data-bill-more-filters]").forEach((button) => {
         button.setAttribute("aria-expanded", "false");
         button.closest(".filter").classList.remove("is-advanced-open");
@@ -26813,6 +26853,7 @@
     document.getElementById("channelBillExportSelected").addEventListener("click", exportChannelBillSelection);
     document.getElementById("channelBillReturnFilter").addEventListener("submit", (event) => {
       event.preventDefault();
+      channelBillSourcePages.return = 1;
       channelBillAppliedReturnFilter = {
         orders: [...channelBillReturnPicks.returnOrder],
         numbers: [...channelBillReturnPicks.returnNo],
@@ -26824,6 +26865,7 @@
       syncChannelBillParentChecks();
     });
     document.getElementById("channelBillReturnClear").addEventListener("click", () => {
+      channelBillSourcePages.return = 1;
       resetChannelBillReturnFilter();
       renderChannelBillReturns();
       syncChannelBillParentChecks();
@@ -26845,7 +26887,7 @@
     document.getElementById("channelBillSaveDraft").addEventListener("click", saveChannelBillDraft);
     document.getElementById("channelBillSubmit").addEventListener("click", submitChannelBill);
     document.getElementById("channelBillConfirmPreview").addEventListener("click", confirmChannelBillPreview);
-    document.getElementById("channelBillConfirmFromSummary").addEventListener("click", () => {
+    document.getElementById("channelBillConfirmCreate").addEventListener("click", () => {
       if (!channelBillPreviewReady) confirmChannelBillPreview();
       if (channelBillPreviewReady) {
         document.getElementById("channelBillPreviewTitle").focus({ preventScroll: true });
@@ -26857,7 +26899,7 @@
       const tab = event.target.closest("[data-channel-bill-tab]");
       if (!tab) return;
       channelBillSourceTab = tab.dataset.channelBillTab;
-      syncChannelBillCreateWorkspace();
+      renderChannelBillDraft();
     });
     channelBillTabs.addEventListener("keydown", (event) => {
       if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
@@ -26874,10 +26916,12 @@
       });
     });
     document.getElementById("channelBillDraftApply").addEventListener("click", () => {
+      channelBillSourcePages.ship = 1;
       channelBillApplied = true;
       renderChannelBillDraft();
     });
     document.getElementById("channelBillDraftClear").addEventListener("click", () => {
+      channelBillSourcePages.ship = 1;
       resetChannelBillDraftFilter();
       renderChannelBillDraft();
     });
@@ -26907,6 +26951,12 @@
       document.querySelectorAll("[data-bill-multi-panel]").forEach((el) => el.classList.add("hidden"));
     });
     document.getElementById("channelBillCreateFrame").addEventListener("click", (e) => {
+      const pageButton = e.target.closest("[data-bill-page-step]");
+      if (pageButton) {
+        channelBillSourcePages[channelBillSourceTab] += Number(pageButton.dataset.billPageStep);
+        renderChannelBillDraft();
+        return;
+      }
       if (e.target.closest("[data-ship-view]")) persistDemoData();
       const btn = e.target.closest("[data-bill-toggle]");
       if (!btn) return;
@@ -26919,10 +26969,12 @@
       if (isSettleDetailReadonly()) return;
       const returnCheckAll = e.target.id === "channelBillReturnCheckAll";
       if (returnCheckAll || e.target.id === "channelSettleDetailCheckAll") {
+        const creating = isChannelBillCreating();
         const rows = returnCheckAll
-          ? channelBillReturnSelectionRows(channelBillVisibleReturnRows())
-          : channelBillVisibleRows();
+          ? channelBillReturnSelectionRows(creating ? channelBillRenderedRows.return : channelBillVisibleReturnRows())
+          : (creating ? channelBillRenderedRows.ship : channelBillVisibleRows());
         rows.forEach((row) => {
+          if (creating && row.checked === e.target.checked) return;
           if (row.remain <= 0) {
             row.checked = false;
             row.settleQty = 0;
@@ -26942,6 +26994,7 @@
       if (on && !isChannelBillCreating()) channelBillExpanded.add(key);
       settleRows.forEach((row) => {
         if (channelBillGroupKey(row) !== key || row.remain <= 0) return;
+        if (isChannelBillCreating() && row.checked === on) return;
         row.checked = on;
         row.settleQty = on ? row.remain : 0;
       });
@@ -26965,6 +27018,10 @@
         const next = String(e.target.value || "").slice(0, SETTLE_REMARK_MAX);
         if (next !== e.target.value) e.target.value = next;
         channelBillGroupRemarks[key] = next;
+        if (isChannelBillCreating()) {
+          channelBillVisibleRows();
+          channelBillVisibleReturnRows();
+        }
         invalidateChannelBillPreview();
         return;
       }
@@ -26974,6 +27031,10 @@
         const next = String(e.target.value || "").slice(0, SETTLE_REMARK_MAX);
         if (next !== e.target.value) e.target.value = next;
         row.remark = next;
+        if (isChannelBillCreating()) {
+          if (row.returnNo) channelBillVisibleReturnRows();
+          else channelBillVisibleRows();
+        }
         invalidateChannelBillPreview();
         return;
       }
@@ -27012,6 +27073,8 @@
         alert("請輸入有效的商品報價，且同一 SKU 不可重複使用相同單價");
         return;
       }
+      row.originalUnit ??= row.unit;
+      row.priceEdited = unit !== row.originalUnit;
       row.id = id;
       row.unit = unit;
       row.priceTaxed = unit;
