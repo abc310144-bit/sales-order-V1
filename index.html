@@ -24456,16 +24456,16 @@
       return Math.max(0, (Number(row.remain) || 0) - channelBillShownQty(row));
     }
 
-    function channelBillSettleShips(order) {
+    function channelBillSettleShips(order, { includeDelivered = false } = {}) {
       const flow = channelAcceptFlow(order.channelName);
       return validShipsOfPo(order.orderNo).filter((ship) => {
-        if (flow === "轉單") return isTransferSettleShip(ship);
+        if (flow === "轉單") return (includeDelivered && ship.status === "已配達") || isTransferSettleShip(ship);
         return ship.status === "已驗收";
       }).slice().sort((a, b) => String(a.shipped || a.created || a.orderId || "").localeCompare(String(b.shipped || b.created || b.orderId || "")));
     }
 
     /** 依出貨單拆可結品項。訂單層已結數量依出貨單順序分攤，避免舊結帳單重複結。 */
-    function channelBillAdjustedLines(order) {
+    function channelBillAdjustedLines(order, { requireTransferDelivery = false } = {}) {
       if (!order) return [];
       const pool = {};
       ((order.acceptance && order.acceptance.items) || []).forEach((item) => {
@@ -24473,7 +24473,7 @@
         pool[item.key] = Number(item.settledQty) || 0;
       });
       const rows = [];
-      channelBillSettleShips(order).forEach((ship) => {
+      channelBillSettleShips(order, { includeDelivered: requireTransferDelivery }).forEach((ship) => {
         const settleableAt = String((ship.acceptance && ship.acceptance.acceptedAt) || ship.shipped || ship.created || "").trim();
         shipSettleLines(order, ship).forEach((line) => {
           const acceptQty = Number(line.acceptQty) || 0;
@@ -24481,6 +24481,7 @@
           const room = Math.max(0, acceptQty - shipSettled);
           const take = Math.min(room, Math.max(0, Number(pool[line.key]) || 0));
           if (line.key) pool[line.key] = Math.max(0, (Number(pool[line.key]) || 0) - take);
+          if (requireTransferDelivery && ship.status !== "已配達") return;
           const settledQty = shipSettled + take;
           const remain = Math.max(0, acceptQty - settledQty);
           rows.push({
@@ -24538,8 +24539,10 @@
         rows.push(...consignCatalog(channelName).map((item) => consignProductRow(channelName, item, channelSupplyQuoteAmount(item))));
         return rows;
       }
-      settlementSourceOrders().filter((order) => order.channelName === channelName).forEach((order) => {
-        channelBillAdjustedLines(order).forEach((line) => {
+      const requireTransferDelivery = flow === "轉單";
+      const orders = requireTransferDelivery ? salesOrders.filter((order) => order.status !== "已作廢") : settlementSourceOrders();
+      orders.filter((order) => order.channelName === channelName).forEach((order) => {
+        channelBillAdjustedLines(order, { requireTransferDelivery }).forEach((line) => {
           if (line.remain > 0) rows.push(line);
         });
       });
