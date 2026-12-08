@@ -2756,6 +2756,38 @@
       color: var(--text-3);
     }
     .acc-sub.is-settled { color: #531dab; }
+    .consign-balance-history { display: inline-block; max-width: 100%; }
+    .consign-balance-history > summary {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 6px;
+      cursor: pointer;
+    }
+    .consign-balance-history > summary::-webkit-details-marker { display: none; }
+    .consign-balance-history > summary::after {
+      content: "";
+      border-inline: 4px solid transparent;
+      border-top: 5px solid #0957a7;
+    }
+    .consign-balance-history[open] > summary::after { transform: rotate(180deg); }
+    .consign-balance-history ul {
+      display: grid;
+      gap: 6px;
+      max-height: 180px;
+      overflow: auto;
+      margin: 6px 0 0;
+      padding: 8px 10px;
+      background: #f7fbff;
+      border: 1px solid #dce6f1;
+      border-radius: 4px;
+      color: var(--text-2);
+      font-size: 12px;
+      text-align: left;
+      list-style: none;
+    }
+    .consign-balance-history li { display: grid; gap: 2px; }
+    .consign-balance-history li + li { border-top: 1px solid #dce6f1; padding-top: 6px; }
     #channelBillCreateFrame.is-framed {
       border: 1px solid var(--border);
       padding: 16px 16px 12px;
@@ -24777,6 +24809,12 @@
         ?? consignOpeningStock[channel]?.[consignSkuKey(sku)] ?? 0;
     }
 
+    function consignStockCorrections(channel, sku, unit) {
+      const stock = consignInventory[consignStockKey(channel, sku, unit)]
+        ?? (consignUsesDefaultUnit(channel, sku, unit) ? consignInventory[consignStockKey(channel, sku)] : undefined);
+      return stock?.corrections || [];
+    }
+
     function consignHeldQty(channel, sku, unit, excludeBill) {
       const key = consignPriceKey(sku, unit);
       return settlementRecords.filter((bill) => bill.type === "寄倉" && bill.channelName === channel
@@ -24882,7 +24920,7 @@
         const audit = correction ? { at: timestamp, operator: currentRole, before: entry.calculated, after: closing, reason: correction.reason } : null;
         next[id] = {
           closing,
-          corrections: [...(previous[id]?.corrections || []), ...(audit ? [audit] : [])],
+          corrections: [...consignStockCorrections(batch.channel, sku, entry.unit), ...(audit ? [audit] : [])],
         };
         const current = consignBillStockEntry(batch.channel, sku, entry.unit, draftStock);
         if (current && current === draftStock[sku]) delete draftStock[sku];
@@ -25614,6 +25652,23 @@
         </tr>`;
     }
 
+    function consignBalanceHistoryHtml(row, closing) {
+      const quantity = escapeHtml(closing);
+      if (!isChannelBillCreating()) return quantity;
+      const history = consignStockCorrections(row.channelName, row.sku, row.unit)
+        .filter((entry) => String(entry.reason || "").trim() && entry.before !== entry.after)
+        .reverse();
+      if (!history.length) return quantity;
+      return `<details class="consign-balance-history">
+        <summary aria-label="${quantity} 件，查看 ${escapeHtml(row.sku)} 單價 ${escapeHtml(row.unit)} 的期末庫存校正紀錄">${quantity}</summary>
+        <ul>${history.map((entry) => `<li>
+          <span>編輯人 ${escapeHtml(entry.operator || "—")}</span>
+          <span>系統試算 ${escapeHtml(entry.before)} → 匯入期末 ${escapeHtml(entry.after)}</span>
+          <span>編輯日期 ${escapeHtml(String(entry.at || "").slice(0, 10).replaceAll("-", "/") || "—")}</span>
+        </li>`).join("")}</ul>
+      </details>`;
+    }
+
     function consignProductRowHtml(row) {
       const readonly = isSettleDetailReadonly();
       const qty = channelBillShownQty(row);
@@ -25626,7 +25681,7 @@
         `<input type="number" min="0" step="1" value="${escapeHtml(qty)}" data-settle-qty aria-label="${escapeHtml(row.sku)} 本次結算數量"${row.checked ? "" : " disabled"}>`;
       return `<tr data-settle-id="${escapeHtml(row.id)}">${check}
         <td>${escapeHtml(row.sku)}</td><td>${escapeHtml(row.name)}</td>
-        <td class="num">${price}</td><td class="num">${closing}${!readonly && stock ? `<span class="acc-sub">本期期初：${stock.opening}</span>` : ""}</td>
+        <td class="num">${price}</td><td class="num">${consignBalanceHistoryHtml(row, closing)}${!readonly && stock ? `<span class="acc-sub">本期期初：${stock.opening}</span>` : ""}</td>
         <td class="num">${quantity}</td><td class="num" data-cell="settleAmt">${settlementAmountHtml(channelBillLineTaxed(row, qty))}</td>
       </tr>`;
     }
