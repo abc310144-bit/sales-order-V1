@@ -24134,7 +24134,7 @@
     function channelBillPriceParts(row) {
       if (row.consign) return calcChannelSupplyQuote(row.returnNo ? 0 : (row.unit ?? row.priceTaxed ?? 0), "taxed", row);
       const order = salesOrders.find((item) => item.orderNo === row.orderNo);
-      if (settleDetailMode === "view" || row.returnKind === "過允收退") {
+      if (settleDetailMode === "view" || (row.returnNo && !row.orderNo)) {
         const untaxed = roundDetailMoney(row.price);
         const taxed = row.priceTaxed != null ? roundDetailMoney(row.priceTaxed) : calcChannelSupplyQuote(untaxed, "untaxed", row).taxed;
         return { untaxed, taxed, tax: roundDetailMoney(taxed - untaxed) };
@@ -24473,7 +24473,7 @@
       ["RT20261118002", "SO20261104012", "2026-11-18 11:30:00", [["PX-8801", 5]]],
       ["RT20261127013", "SO20261104011", "2026-11-27 14:00:00", [["UM-1001", 3], ["UM-3305", 1]]],
       ["RT20261124003", "SO20261104011", "", [["UM-1001", 2]]],
-      ["RT20261203023", "", "2026-12-03 14:00:00", [["UM-1001", 2], ["PX-8801", 1]], "實體-寶雅"],
+      ["RT20261203023", "", "", [["UM-1001", 2], ["PX-8801", 1]], "實體-寶雅"],
       // 實體-迪卡儂
       ["RT20261028014", "SO20260826009", "2026-10-28 10:00:00", [["UM-1002", 2]]],
       ["RT20261118014", "SO20260826009", "2026-11-18 10:00:00", [["UM-1002", 1], ["UM-4412", 2]]],
@@ -24518,7 +24518,7 @@
       channelName,
       returnNo, returnDocNo: `RMA-${returnNo.slice(2, 10)}-${returnNo.slice(10)}`,
       orderNo, inboundAt, received: !!inboundAt,
-      items: items.map(([sku, actualQty]) => ({ sku, actualQty })),
+      items: items.map(([sku, qty]) => inboundAt ? { sku, actualQty: qty } : { sku, expectedQty: qty }),
     }));
 
     function openReturnDetail(returnNo) {
@@ -24547,11 +24547,11 @@
         <section class="monthly-bill-detail-lines">
           <h3 class="ship-settings-col-title">退貨品項</h3>
           <div class="table-wrap"><table>
-            <thead><tr><th>SKU</th><th>商品名稱</th><th class="num">實際退貨數量</th></tr></thead>
-            <tbody>${receipt.items.map(({ sku, actualQty }) => `<tr>
+            <thead><tr><th>SKU</th><th>商品名稱</th><th class="num">${receipt.received ? "實際退貨數量" : "預計退貨數量"}</th></tr></thead>
+            <tbody>${receipt.items.map(({ sku, actualQty, expectedQty }) => `<tr>
               <td>${escapeHtml(sku)}</td>
               <td>${escapeHtml(items.find((item) => item.sku === sku)?.name || channelSupplyRowOf(receipt.channelName, sku)?.name || "—")}</td>
-              <td class="num">${escapeHtml(actualQty)}</td>
+              <td class="num">${escapeHtml(receipt.received ? actualQty : expectedQty)}</td>
             </tr>`).join("")}</tbody>
           </table></div>
         </section>`;
@@ -24582,29 +24582,36 @@
     }
 
     function buildChannelBillReturnRows(channelName) {
-      const buyout = channelAcceptFlow(channelName) === "買斷";
-      const consign = channelAcceptFlow(channelName) === "寄倉";
-      return demoSettlementReturns.filter((receipt) => String(receipt.inboundAt || "").trim()).flatMap((receipt) => {
+      const flow = channelAcceptFlow(channelName);
+      const buyout = flow === "買斷";
+      const consign = flow === "寄倉";
+      return demoSettlementReturns.flatMap((receipt) => {
         const order = salesOrders.find((item) => item.orderNo === receipt.orderNo && item.channelName === channelName);
-        const overWindow = buyout && !receipt.orderNo && receipt.channelName === channelName;
-        const consignUnlinked = consign && !receipt.orderNo && receipt.channelName === channelName;
-        if (!order && !overWindow && !consignUnlinked) return [];
-        return receipt.items.flatMap(({ sku, actualQty }) => {
+        const unlinkedForChannel = !receipt.orderNo && receipt.channelName === channelName;
+        const buyoutUnlinked = buyout && unlinkedForChannel && !receipt.received;
+        if (buyout) {
+          if (!buyoutUnlinked && !(order && receipt.received)) return [];
+        } else if (!String(receipt.inboundAt || "").trim() || (!order && !(consign && unlinkedForChannel))) {
+          return [];
+        }
+        return receipt.items.flatMap(({ sku, actualQty, expectedQty }) => {
+          const returnQty = Number(buyoutUnlinked ? expectedQty : actualQty);
           const item = consign
             ? consignCatalog(channelName).find((line) => normalizeSku(line.sku).toLowerCase() === normalizeSku(sku).toLowerCase())
-            : overWindow ? channelSupplyRowOf(channelName, sku) : settleSourceItems(order).find((line) => line.sku === sku);
-          if (!item || !(Number(actualQty) > 0)) return [];
+            : buyoutUnlinked ? channelSupplyRowOf(channelName, sku) : settleSourceItems(order).find((line) => line.sku === sku);
+          if (!item || !(returnQty > 0)) return [];
           const key = consign ? `sku:${normalizeSku(sku).toLowerCase()}` : itemKey(item);
-          const remain = returnSettlementRemaining(receipt.returnNo, key, actualQty);
+          const remain = returnSettlementRemaining(receipt.returnNo, key, returnQty);
           if (!remain) return [];
-          const quote = overWindow ? channelProductPriceOf(channelName, sku) : null;
+          const quote = buyoutUnlinked ? channelProductPriceOf(channelName, sku) : null;
           return [{
-            id: `${receipt.returnNo}|${key}`, returnNo: receipt.returnNo, returnDocNo: receipt.returnDocNo, inboundAt: receipt.inboundAt,
-            returnKind: consign ? (receipt.orderNo ? "驗退" : "銷退") : overWindow ? "過允收退" : (buyout ? "驗退" : undefined),
+            id: `${receipt.returnNo}|${key}`, returnNo: receipt.returnNo, returnDocNo: receipt.returnDocNo,
+            inboundAt: buyoutUnlinked ? "" : receipt.inboundAt,
+            returnKind: consign ? (receipt.orderNo ? "驗退" : "銷退") : undefined,
             consign,
             orderNo: order?.orderNo || "", shipNo: "", channelName, key, sku, name: item.name, gift: !!item.gift,
             price: quote?.untaxed, priceTaxed: quote?.taxed,
-            acceptQty: Number(actualQty), remain, checked: false, settleQty: 0, remark: "",
+            acceptQty: returnQty, remain, checked: false, settleQty: 0, remark: "",
           }];
         });
       });
