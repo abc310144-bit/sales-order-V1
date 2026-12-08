@@ -25121,6 +25121,7 @@
 
     function channelBillGroupedHeadHtml(returns, readonly) {
       const checkId = returns ? "channelBillReturnCheckAll" : "channelSettleDetailCheckAll";
+      const isBuyout = channelBillWizard.flow === "買斷";
       return `<tr>
         <th class="col-expand"></th>
         ${readonly ? "" : `<th class="col-check"><input type="checkbox" id="${checkId}" aria-label="${returns ? "全選退貨單" : "全選出貨單"}" /></th>`}
@@ -25130,10 +25131,10 @@
         ${returns ? "<th>退貨單單號</th>" : ""}
         <th>${returns ? "實際入庫時間" : "實際出貨時間"}</th>
         <th class="num">${returns ? "實際退貨數量" : "實際驗收數量"}</th>
-        ${!returns && channelBillWizard.flow === "買斷" ? '<th class="num">剩餘可結數量</th>' : ""}
+        ${isBuyout ? '<th class="num">剩餘可結數量</th>' : ""}
         <th class="num">本次結算數量</th>
         <th class="num">本次結算金額</th>
-        ${!returns && channelBillWizard.flow === "買斷" ? "" : '<th class="num">剩餘可結數量</th>'}
+        ${isBuyout ? "" : '<th class="num">剩餘可結數量</th>'}
         <th class="num">剩餘可結金額</th>
         <th>備註</th>
       </tr>`;
@@ -25228,7 +25229,7 @@
         ? `<td>${remark ? escapeHtml(remark) : "—"}</td>`
         : `<td><input type="text" maxlength="${SETTLE_REMARK_MAX}" data-settle-remark="1" value="${escapeHtml(remark)}" placeholder="最多 ${SETTLE_REMARK_MAX} 字"${canFill ? "" : " disabled"} /></td>`;
       const remainingCell = `<td class="num" data-cell="remainQty">${escapeHtml(remainQty)}</td>`;
-      const buyoutShipment = !row.returnNo && channelBillWizard.flow === "買斷";
+      const isBuyout = channelBillWizard.flow === "買斷";
       const qtyCell = readonly
         ? `<td class="num">${escapeHtml(row.settleQty || 0)}</td>`
         : `<td><input type="number" min="0" max="${escapeHtml(row.remain)}" step="1" data-settle-qty="1" value="${escapeHtml(row.settleQty)}"${canFill && row.checked ? "" : " disabled"} /><span class="acc-sub">${canFill ? `可結上限：${escapeHtml(row.remain)}` : "無可結數量"}</span></td>`;
@@ -25243,16 +25244,17 @@
           ${row.returnNo ? "<td></td>" : ""}
           <td></td>
           <td class="num">${escapeHtml(row.acceptQty)}</td>
-          ${buyoutShipment ? remainingCell : ""}
+          ${isBuyout ? remainingCell : ""}
           ${qtyCell}
           <td class="num" data-cell="settleAmt">${settlementAmountHtml(channelBillLineTaxed(row, qty))}</td>
-          ${buyoutShipment ? "" : remainingCell}
+          ${isBuyout ? "" : remainingCell}
           <td class="num" data-cell="remainAmt">${settlementAmountHtml(channelBillLineTaxed(row, remainQty))}</td>
           ${remarkCell}
         </tr>`;
     }
 
     function channelBillGroupedRowsHtml(groups) {
+      const isBuyout = channelBillWizard.flow === "買斷";
       const readonly = isSettleDetailReadonly();
       return groups.map((group) => {
         const open = channelBillExpanded.has(group.key);
@@ -25262,7 +25264,6 @@
         const remainQty = group.rows.reduce((sum, row) => sum + channelBillShownRemain(row), 0);
         const remainAmt = group.rows.reduce((sum, row) => sum + channelBillLineTaxed(row, channelBillShownRemain(row)), 0);
         const remainingCell = `<td class="num" data-cell="remainQty">${escapeHtml(remainQty)}</td>`;
-        const buyoutShipment = !group.returnNo && channelBillWizard.flow === "買斷";
         const settleable = group.rows.filter((row) => row.remain > 0);
         const checkedCount = settleable.filter((row) => row.checked).length;
         const allOn = settleable.length > 0 && checkedCount === settleable.length;
@@ -25283,10 +25284,10 @@
             ${group.returnNo ? `<td>${escapeHtml(group.returnDocNo || "-")}</td>` : ""}
             <td>${escapeHtml(group.time || "—")}</td>
             <td class="num" data-cell="accept">${escapeHtml(accept)}</td>
-            ${buyoutShipment ? remainingCell : ""}
+            ${isBuyout ? remainingCell : ""}
             <td class="num" data-cell="settleQty">${escapeHtml(qty)}</td>
             <td class="num" data-cell="settleAmt">${settlementAmountHtml(amount)}</td>
-            ${buyoutShipment ? "" : remainingCell}
+            ${isBuyout ? "" : remainingCell}
             <td class="num" data-cell="remainAmt">${settlementAmountHtml(remainAmt)}</td>
             ${remarkCell}
           </tr>`;
