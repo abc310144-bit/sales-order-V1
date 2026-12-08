@@ -2806,6 +2806,9 @@
     .is-bill-create .filter:not(.is-advanced-open) .bill-advanced-field { display: none; }
     #channelBillDraftFilter,
     #channelBillReturnFilter { max-width: 1080px; overflow: visible; border: none; padding: 0; }
+    #channelBillReturnFilter:has(#channelBillReturnKindField:not(.hidden)) .filter-grid {
+      grid-template-columns: repeat(auto-fit, minmax(min(195px, 100%), 1fr));
+    }
     #channelBillReturnSection { margin-top: 20px; }
     .bill-filter-note {
       margin: 0 0 12px;
@@ -3752,6 +3755,14 @@
                 <div class="field">
                   <label for="channelBillReturnSku">SKU</label>
                   <input id="channelBillReturnSku" type="text" placeholder="支援模糊查詢" />
+                </div>
+                <div class="field hidden" id="channelBillReturnKindField">
+                  <label for="channelBillReturnKind">類型</label>
+                  <select id="channelBillReturnKind">
+                    <option value="">全部</option>
+                    <option value="驗退">驗退</option>
+                    <option value="銷退">銷退</option>
+                  </select>
                 </div>
                  <div class="field bill-advanced-field" id="channelBillInboundDateField">
                   <label for="channelBillReturnFrom">實際入庫時間</label>
@@ -25063,10 +25074,11 @@
 
     function channelBillReturnMatchesFilter(row, filter) {
       if (!filter) return true;
-      const { orders, numbers, sku, from, to } = filter;
+      const { orders, numbers, sku, from, to, kind } = filter;
       return (!orders.length || orders.includes(row.orderNo))
         && (!numbers.length || numbers.includes(row.returnNo))
         && (!sku || String(row.sku || "").toLowerCase().includes(sku))
+        && (!kind || row.returnKind === kind)
         && (!(from || to) || inDateRange(row.inboundAt, from, to));
     }
 
@@ -25263,6 +25275,10 @@
       return channelBillWizard.on && settleDetailMode === "edit" && !channelBillWizard.editId;
     }
 
+    function channelBillHasReturnKindFilter() {
+      return isChannelBillCreating() && channelBillWizard.flow === "寄倉";
+    }
+
     function channelBillRowsWithPins(rows, matches) {
       const keyOf = (row) => row.consign ? row : channelBillGroupKey(row);
       const pinned = new Map();
@@ -25304,6 +25320,7 @@
       const creating = isChannelBillCreating();
       document.getElementById("page-channel-settle-detail").classList.toggle("is-bill-create", creating);
       document.getElementById("channelBillTabs").classList.toggle("hidden", !creating);
+      document.getElementById("channelBillReturnKindField").classList.toggle("hidden", !channelBillHasReturnKindFilter());
       document.getElementById("channelBillShipTabLabel").textContent = channelBillWizard.flow === "寄倉" ? "結算商品" : "出貨單";
       for (const tab of document.querySelectorAll("[data-channel-bill-tab]")) {
         const selected = tab.dataset.channelBillTab === channelBillSourceTab;
@@ -26914,6 +26931,7 @@
         orders: [...channelBillReturnPicks.returnOrder],
         numbers: [...channelBillReturnPicks.returnNo],
         sku: document.getElementById("channelBillReturnSku").value.trim().toLowerCase(),
+        kind: channelBillHasReturnKindFilter() ? document.getElementById("channelBillReturnKind").value : "",
         from: document.getElementById("channelBillReturnFrom").value,
         to: document.getElementById("channelBillReturnTo").value,
       };
