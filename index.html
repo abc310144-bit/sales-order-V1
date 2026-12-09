@@ -25779,6 +25779,8 @@
     }
 
     function consignReturnMatchRows(rows, expected) {
+      const imported = Object.values(expected);
+      if (!imported.length) return [];
       const picked = new Map();
       for (const row of rows) {
         if (row.returnKind !== "銷退" || !row.checked) continue;
@@ -25786,7 +25788,7 @@
         picked.set(sku, (picked.get(sku) || 0) + row.settleQty);
       }
       const expectedBySku = new Map();
-      for (const entry of Object.values(expected)) {
+      for (const entry of imported) {
         const sku = consignSkuKey(entry.sku);
         const count = (expectedBySku.get(sku)?.returned || 0) + (Number(entry.returned) || 0);
         expectedBySku.set(sku, { sku: entry.sku, returned: count });
@@ -25801,13 +25803,11 @@
 
     function renderConsignReturnMatch() {
       const element = document.getElementById("consignReturnMatch");
-      const consign = channelBillWizard.flow === "寄倉";
-      element.classList.toggle("hidden", !consign);
-      if (!consign) return;
-      const rows = consignReturnMatchRows(settleRows, consignBillStock);
-      element.innerHTML = rows.length ? rows.map((row) =>
+      const rows = channelBillWizard.flow === "寄倉" ? consignReturnMatchRows(settleRows, consignBillStock) : [];
+      element.classList.toggle("hidden", !rows.length);
+      element.innerHTML = rows.map((row) =>
         `<div><strong>${escapeHtml(row.sku)}</strong>　應退貨數量 ${row.expected}　已選退貨數量 ${row.selected}</div>`
-      ).join("") : "應退貨數量 0　已選退貨數量 0";
+      ).join("");
     }
 
     function consignReturnRowHtml(row, readonly) {
