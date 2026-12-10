@@ -3793,6 +3793,7 @@
                     <option value="">全部</option>
                     <option value="驗退">驗退</option>
                     <option value="銷退">銷退</option>
+                    <option value="過允退">過允退</option>
                   </select>
                 </div>
                  <div class="field bill-advanced-field" id="channelBillInboundDateField">
@@ -21915,7 +21916,7 @@
     }
 
     function financeLineAmounts(bill, line) {
-      if (line.returnKind === "驗退") return { taxed: 0, untaxed: 0, tax: 0 };
+      if (isNonMonetarySettlementReturn(line)) return { taxed: 0, untaxed: 0, tax: 0 };
       if (line.financeSourceAmounts) return line.financeSourceAmounts;
       if (line.financeTaxed != null) {
         const taxed = line.financeTaxed;
@@ -24263,8 +24264,15 @@
       });
     });
 
+    function isNonMonetarySettlementReturn(line) {
+      return line.returnKind === "驗退" || line.returnKind === "過允退";
+    }
+
     function channelBillPriceParts(row) {
-      if (row.consign) return calcChannelSupplyQuote(row.returnKind === "驗退" ? 0 : (row.unit ?? row.priceTaxed ?? 0), "taxed", row);
+      if (row.consign) {
+        const unit = isNonMonetarySettlementReturn(row) ? 0 : (row.unit ?? row.priceTaxed ?? 0);
+        return calcChannelSupplyQuote(unit, "taxed", row);
+      }
       const order = salesOrders.find((item) => item.orderNo === row.orderNo);
       if (settleDetailMode === "view" || (row.returnNo && !row.orderNo)) {
         const untaxed = roundDetailMoney(row.price);
@@ -24297,7 +24305,7 @@
     }
 
     function channelBillLineTaxed(row, qty) {
-      if (!row || row.gift || row.returnKind === "驗退") return 0;
+      if (!row || row.gift || isNonMonetarySettlementReturn(row)) return 0;
       const parts = channelBillPriceParts(row);
       return roundDetailMoney((channelBillUsesUntaxed() ? parts.untaxed : parts.taxed) * settlementSignedQty(row, qty));
     }
@@ -24597,6 +24605,7 @@
       ["RT20261204025", "", "2026-12-04 10:00:00", [["UM-1002", 2]], "實體-PW健身工廠"],
       ["RT20261125026", "", "2026-11-25 14:00:00", [["UM-1002", 5]], "實體-PW健身工廠"],
       ["RT20260918027", "", "2026-09-18 11:00:00", [["UM-1002", 3], ["UM-3305", 4]], "實體-PW健身工廠"],
+      ["RT20261205031", "", "2026-12-05 11:00:00", [["UM-1002", 10]], "實體-PW健身工廠", "月結核對：過允退"],
       ["RT20261118011", "SO20260826008", "2026-11-18 10:00:00", [["UM-3305", 4], ["UM-4412", 2]]],
       ["RT20261127011", "SO20260826008", "2026-11-27 14:00:00", [["UM-4412", 3]]],
       // 實體-全聯
@@ -24649,8 +24658,8 @@
       ["RT20261028023", "SO20260827034", "2026-10-28 10:00:00", [["PX-8801", 2]]],
       ["RT20261121005", "SO20261104013", "2026-11-21 10:30:00", [["UM-1001", 4]]],
       ["RT20261127023", "SO20261123081", "2026-11-27 14:00:00", [["UM-1001", 3], ["UM-5520", 2]]],
-    ].map(([returnNo, orderNo, inboundAt, items, channelName]) => ({
-      channelName,
+    ].map(([returnNo, orderNo, inboundAt, items, channelName, remark]) => ({
+      channelName, remark,
       returnNo, returnDocNo: `RMA-${returnNo.slice(2, 10)}-${returnNo.slice(10)}`,
       orderNo, inboundAt, received: !!inboundAt,
       items: items.map(([sku, qty]) => inboundAt ? { sku, actualQty: qty } : { sku, expectedQty: qty }),
@@ -24670,6 +24679,7 @@
         ["退貨單編號", receipt.returnNo], ["退貨單單號", receipt.returnDocNo],
         ["客戶訂單編號", receipt.orderNo], ["通路", receipt.channelName || order?.channelName],
         ["是否入庫", receipt.received ? "是" : "否"], ["實際入庫時間", receipt.inboundAt],
+        ...(receipt.remark ? [["備註", receipt.remark]] : []),
       ];
       content.innerHTML = `
         <section class="monthly-bill-section">
@@ -24729,6 +24739,11 @@
         } else if (!String(receipt.inboundAt || "").trim() || (!order && !(consign && unlinkedForChannel))) {
           return [];
         }
+        let returnKind;
+        if (consign) {
+          if (receipt.orderNo) returnKind = "驗退";
+          else returnKind = String(receipt.remark || "").includes("過允退") ? "過允退" : "銷退";
+        }
         return receipt.items.flatMap(({ sku, actualQty, expectedQty }) => {
           const returnQty = Number(buyoutUnlinked ? expectedQty : actualQty);
           const item = consign
@@ -24738,12 +24753,12 @@
           const key = consign ? `sku:${normalizeSku(sku).toLowerCase()}` : itemKey(item);
           const remain = returnSettlementRemaining(receipt.returnNo, key, returnQty);
           if (!remain) return [];
-          const consignSalesReturn = consign && unlinkedForChannel;
+          const consignSalesReturn = returnKind === "銷退";
           const quote = buyoutUnlinked || consignSalesReturn ? channelProductPriceOf(channelName, sku) : null;
           return [{
             id: `${receipt.returnNo}|${key}`, returnNo: receipt.returnNo, returnDocNo: receipt.returnDocNo,
             inboundAt: buyoutUnlinked ? "" : receipt.inboundAt,
-            returnKind: consign ? (receipt.orderNo ? "驗退" : "銷退") : undefined,
+            returnKind,
             consign,
             orderNo: order?.orderNo || "", shipNo: "", channelName, key, sku, name: item.name, gift: !!item.gift,
             price: quote?.untaxed, priceTaxed: quote?.taxed,
@@ -25186,8 +25201,12 @@
     function channelBillVisibleReturnRows() {
       const returns = settleRows.filter((row) => row.returnNo);
       if (settleDetailMode === "view") return returns;
-      const matches = (row) => channelBillReturnMatchesFilter(row, channelBillAppliedReturnFilter);
-      if (isChannelBillCreating()) return channelBillRowsWithPins(returns, matches);
+      const filter = channelBillAppliedReturnFilter;
+      const matches = (row) => channelBillReturnMatchesFilter(row, filter);
+      if (isChannelBillCreating()) {
+        const rows = filter?.kind ? returns.filter((row) => row.returnKind === filter.kind) : returns;
+        return channelBillRowsWithPins(rows, matches);
+      }
       return returns.filter((row) => row.checked).concat(returns.filter((row) => !row.checked && matches(row)));
     }
 
@@ -25783,7 +25802,7 @@
       if (!imported.length) return [];
       const picked = new Map();
       for (const row of rows) {
-        if (row.returnKind !== "銷退" || !row.checked) continue;
+        if (!row.checked || (row.returnKind !== "銷退" && row.returnKind !== "過允退")) continue;
         const sku = consignSkuKey(row.sku);
         picked.set(sku, (picked.get(sku) || 0) + row.settleQty);
       }
@@ -26257,7 +26276,7 @@
       return `<tr><td>${row.returnKind === "驗退" ? "驗退（供核對）" : escapeHtml(row.returnKind || "出貨")}</td>
         <td>${row.returnNo ? channelBillReturnLink(row.returnNo) : "—"}</td>
         <td>${escapeHtml(row.sku)}</td><td>${escapeHtml(row.name)}</td>
-        <td class="num">${row.returnKind === "驗退" ? "—" : detailMoneyText(row.unit)}</td>
+        <td class="num">${isNonMonetarySettlementReturn(row) ? "—" : detailMoneyText(row.unit)}</td>
         <td class="num">${signed}</td>
         <td class="num">${row.returnKind === "驗退" ? "" : settlementAmountHtml(channelBillLineTaxed(row, row.settleQty))}</td></tr>`;
     }
@@ -27754,8 +27773,9 @@
     function financeAllocations(item, quantity, manualGross) {
       const allocations = [];
       let remaining = quantity;
-      const unitPrice = financeComposer.unitPrices.get(item.id);
-      const gross = item.line.returnKind === "驗退" ? 0
+      const nonMonetary = isNonMonetarySettlementReturn(item.line);
+      const unitPrice = nonMonetary ? undefined : financeComposer.unitPrices.get(item.id);
+      const gross = nonMonetary ? 0
         : unitPrice == null ? manualGross : -roundDetailMoney(unitPrice * quantity);
       const manual = gross == null ? null : financeLineAmounts(null, { financeTaxed: gross });
       for (const source of item.sources) {

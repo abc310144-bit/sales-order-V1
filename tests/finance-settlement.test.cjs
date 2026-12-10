@@ -15,7 +15,7 @@ function setup(){const els={},alerts=[];const c=vm.createContext({Number,String,
  });
  vm.runInContext(['moneyCurrency','currencyMoneyDigits','roundCurrencyMoney','roundDetailMoney','currencyMoneyText',
   'financeAmountText','settlementAmountSign','settlementAmountHtml','financeSettlementTwd','financeLineAmounts','financeWorkingTotal','financeSettlementAction','financeCanEdit',
-  'settlementSignedQty','channelInvoiceMethod','billUsesShipInvoices','billRequiresFinanceInvoice','validateSettlementInvoiceFile',
+  'settlementSignedQty','isNonMonetarySettlementReturn','channelInvoiceMethod','billUsesShipInvoices','billRequiresFinanceInvoice','validateSettlementInvoiceFile',
   'monthlyBillDocument','fillMonthlyBillFilterOptions','getMonthlyBillFiltered','renderMonthlyBillTable','renderMonthlyBillPage',
   'confirmFinanceSettlement','financeBillById','saveFinanceDocument','saveFinanceSettlement'].map(source).join('\n'),c);
  return {c,els,alerts};
