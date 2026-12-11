@@ -177,3 +177,51 @@ test('role switching preserves edit mode and changes the revision label',()=>{
   vm.runInContext(`(function(e){${html.slice(bodyStart,bodyEnd)}})({target:{value:'主管'}})`,c);
   assert.equal(renderedMode,'edit');assert.equal(c.element('editSubmit').textContent,'儲存變更');
 });
+
+for (const kind of ['dealer', 'overseas']) {
+  test(`${kind}: stamp replacement preserves the original on failure and locks after shipment`, () => {
+    const c = setup(kind, '待回壓文件');
+    const order = c.salesOrders[0];
+    c.needsStampPo = () => true;
+    c.currentEditOrderNo = '';
+    c.syncPoStatusFromShips = () => {};
+    vm.runInContext(['applyStampToOrder', 'syncStampButton'].map(source).join('\n'), c);
+    const hidden = new Map();
+    for (const id of ['editStampUpload', 'editStampView']) {
+      c.element(id).classList.toggle = (name, value) => hidden.set(id, value);
+    }
+
+    order.stampFile = null;
+    c.syncStampButton(order, false);
+    assert.equal(c.element('editStampUpload').disabled, false);
+    assert.equal(hidden.get('editStampView'), true);
+    c.applyStampToOrder(order, { data: 'first.pdf' });
+    assert.equal(order.status, '未開立出貨單');
+    assert.deepEqual(c.alerts, []);
+
+    c.syncStampButton(order, false);
+    assert.equal(hidden.get('editStampUpload'), false);
+    assert.equal(hidden.get('editStampView'), false);
+    c.applyStampToOrder(order, { data: 'replacement.pdf' });
+    assert.equal(order.stampFile.data, 'replacement.pdf');
+    assert.equal(JSON.parse(c.writes.at(-1))[0].stampFile.data, 'replacement.pdf');
+    assert.equal(c.alerts.at(-1), '已覆蓋舊有檔案');
+
+    c.success = false;
+    c.applyStampToOrder(order, { data: 'failed.pdf' });
+    assert.equal(order.stampFile.data, 'replacement.pdf');
+    assert.match(c.alerts.at(-1), /儲存空間不足/);
+
+    c.ships.push({ status: '待出貨' });
+    assert.equal(c.canStampPo(order), false);
+    for (const status of ['部分出貨', '已開立出貨單']) {
+      order.status = status;
+      c.syncStampButton(order, false);
+      assert.equal(hidden.get('editStampUpload'), true);
+      assert.equal(hidden.get('editStampView'), false);
+      c.applyStampToOrder(order, { data: 'blocked.pdf' });
+      assert.equal(order.stampFile.data, 'replacement.pdf');
+      assert.match(c.alerts.at(-1), /無法回壓/);
+    }
+  });
+}

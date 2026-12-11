@@ -4725,7 +4725,8 @@
             </div>
             <div class="edit-footer" id="editFooter">
               <button type="button" class="btn" id="editExportPdf">匯出</button>
-              <button type="button" class="btn" id="editStampUpload">回壓文件</button>
+              <button type="button" class="btn hidden" id="editStampUpload">回壓文件</button>
+              <button type="button" class="btn hidden" id="editStampView">檢視文件</button>
               <button type="button" class="btn hidden" id="editCopyPo">複製</button>
               <button type="button" class="btn hidden" id="editAddShip" disabled>新增出貨單</button>
               <button type="button" class="btn" id="editReject">審核不通過</button>
@@ -6565,16 +6566,10 @@
     }
 
     function canStampPo(order) {
-      if (!needsStampPo(order) || !order) return false;
-      if (["草稿", "待審核", "已作廢"].includes(order.status)) return false;
-      if (isOverseasPo(order)) {
-        if (!overseasNeedsFirstShipDocs(order)) return false;
-        if (!overseasFirstShipExportReady(order)) return false;
-        if (!hasStampFile(order)) return true;
-        return !overseasFirstShipStampReady(order);
-      }
-      if (!hasStampFile(order)) return true;
-      return false;
+      if (!order || !needsStampPo(order)) return false;
+      if (!["待回壓文件", "未開立出貨單"].includes(order.status)) return false;
+      if (validShipsOfPo(order.orderNo).length > 0) return false;
+      return !isOverseasPo(order) || overseasFirstShipExportReady(order);
     }
 
     function canViewStampFile(order) {
@@ -8430,6 +8425,12 @@
     }
 
     function applyStampToOrder(order, fileData) {
+      if (!canStampPo(order)) {
+        alert("目前訂單狀態無法回壓文件");
+        return;
+      }
+      const previousFile = order.stampFile;
+      const previousStatus = order.status;
       fileData.uploadedAt = Date.now();
       order.stampFile = fileData;
       if (order.status === "待回壓文件") {
@@ -8437,13 +8438,17 @@
         syncPoStatusFromShips(order);
       }
       if (!persistDemoData()) {
-        alert("DEMO 儲存空間不足，回壓檔可能未寫入本機。請改傳較小的 PDF 或圖片");
+        order.stampFile = previousFile;
+        order.status = previousStatus;
+        alert("DEMO 儲存空間不足，請改傳較小的 PDF 或圖片");
+        return;
       }
       renderSalesTable(getSalesFiltered());
       if (currentEditOrderNo === order.orderNo && document.getElementById("page-order-edit").classList.contains("active")) {
         syncEditFooter(order, orderFormMode);
         renderRelatedShips(order);
       }
+      if (previousFile && previousFile.data) alert("已覆蓋舊有檔案");
     }
 
     function normalizeStampFlow(order) {
@@ -17789,12 +17794,15 @@
       el.disabled = !enabled;
     }
 
-    function syncStampButton(order) {
-      const btn = document.getElementById("editStampUpload");
-      if (!btn) return;
+    function syncStampButton(order, giftRevise) {
+      const uploadBtn = document.getElementById("editStampUpload");
+      const viewBtn = document.getElementById("editStampView");
+      const canUpload = canStampPo(order);
       const canView = canViewStampFile(order);
-      btn.textContent = canView ? "檢視文件" : "回壓文件";
-      btn.disabled = canView ? false : !canStampPo(order);
+      uploadBtn.classList.toggle("hidden", !canUpload && !(needsStampPo(order) && order.status === "待回壓文件"));
+      uploadBtn.disabled = !canUpload || giftRevise;
+      viewBtn.classList.toggle("hidden", !canView);
+      viewBtn.disabled = !canView || giftRevise;
     }
 
     function syncCopyButton(order) {
@@ -17822,11 +17830,7 @@
       setBtnEnabled("editExportPdf", !giftRevise && canExportPoPdf(order));
       const exportBtn = document.getElementById("editExportPdf");
       if (exportBtn) exportBtn.textContent = "匯出";
-      syncStampButton(order);
-      if (giftRevise) {
-        const stampBtn = document.getElementById("editStampUpload");
-        if (stampBtn) stampBtn.disabled = true;
-      }
+      syncStampButton(order, giftRevise);
       syncCopyButton(order);
       const addShipBtn = document.getElementById("editAddShip");
       if (addShipBtn) {
@@ -18161,12 +18165,8 @@
       if (e.target.id === "confirmCompleteModal") closeConfirmCompleteModal();
     });
     document.getElementById("editExportPdf").addEventListener("click", exportPartyPoPdf);
-    document.getElementById("editStampUpload").addEventListener("click", () => {
-      const order = getWorkspaceOrder();
-      if (!order) return;
-      if (canViewStampFile(order)) openStampFile(order);
-      else openStampFilePicker(order);
-    });
+    document.getElementById("editStampUpload").addEventListener("click", () => openStampFilePicker(getWorkspaceOrder()));
+    document.getElementById("editStampView").addEventListener("click", () => openStampFile(getWorkspaceOrder()));
     document.getElementById("stampFileInput").addEventListener("change", (e) => {
       const file = e.target.files && e.target.files[0];
       e.target.value = "";
@@ -18183,8 +18183,9 @@
         return;
       }
       const reader = new FileReader();
+      reader.onerror = () => alert("檔案讀取失敗，請重新回壓");
       reader.onload = () => {
-        applyStampToOrder(order, {
+        applyStampToOrder(findStampOrder(order.orderNo), {
           name: file.name,
           type: file.type || "application/octet-stream",
           data: String(reader.result || ""),
