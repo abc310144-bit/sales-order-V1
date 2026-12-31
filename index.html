@@ -4365,6 +4365,7 @@
                       <label>備註</label>
                       <div class="form-ctrl"><span class="ship-view-val" id="shipViewRecvRemark">-</span></div>
                     </div>
+                    <div id="shipViewRecipientInvoice"></div>
                   </div>
                   <div id="poShipRecipientCreate">
                     <div class="form-row">
@@ -4383,6 +4384,7 @@
                       <label>備註</label>
                       <div class="form-ctrl"><input type="text" id="poShipRecvRemark" readonly /></div>
                     </div>
+                    <div id="poShipRecipientInvoice"></div>
                   </div>
                 </div>
               </div>
@@ -4833,6 +4835,7 @@
                     <option>經銷商-學生營養股份有限公司</option>
                     <option>線上-轉單</option>
                     <option>線上-蝦皮商城</option>
+                    <option>線上-好事多</option>
                     <option>跨境- Cool Cool Trading</option>
                     <option>晨曦公司</option>
                     <option>百貨-新光三越</option>
@@ -7013,11 +7016,9 @@
 
     function syncPoStatusFromShips(order) {
       if (!order || ["草稿", "待審核", "已作廢", "待回壓文件"].includes(order.status)) return;
-      if (isSupervisorClosed(order)) {
-        order.status = "已開立出貨單";
-        return;
-      }
-      order.status = deriveApprovedPoStatus(order);
+      const previousStatus = order.status;
+      order.status = isSupervisorClosed(order) ? "已開立出貨單" : deriveApprovedPoStatus(order);
+      trackPoShipmentOpened(order, previousStatus);
     }
 
     function refreshAllPoStatusesFromShips() {
@@ -8134,6 +8135,7 @@
     function persistDemoData() {
       if (!demoReady) return true;
       try {
+        salesOrders.forEach((order) => applyCostcoPrivacyMask(order));
         const payload = {
           salesOrders: salesOrders.map((order) => sanitizeOrderForStore(order)),
           rows,
@@ -9062,6 +9064,7 @@
       const createdAt = nowStamp();
       const name = channelName || "";
       const profile = channelProfiles[name] || {};
+      const newTransfer = kind === "一般通路" && profile.mode === "轉單";
       const resolvedType = kind === "經銷"
         ? "台灣本地經銷"
         : kind === "境外通路"
@@ -9093,8 +9096,9 @@
         overseas,
         dealer,
         general,
-        recipient: name === "線上-轉單" ? emptyRecipient() : null,
-        recipients: name === "線上-轉單" ? [emptyRecipient()] : null,
+        fromShopeeTransfer: name === "線上-蝦皮商城",
+        recipient: newTransfer ? emptyRecipient() : null,
+        recipients: newTransfer ? [emptyRecipient()] : null,
         markFile: null,
         fees: [],
         orderTaxMode: "taxed",
@@ -9218,6 +9222,7 @@
     function openCopyPoModal() {
       const order = getWorkspaceOrder();
       if (!canCopyPo(order)) return;
+      if (isTransferInvoiceChannel(order)) { alert("轉單通路不支援複製客戶訂單"); return; }
       document.getElementById("copyPoModal").classList.remove("hidden");
     }
 
@@ -9229,6 +9234,7 @@
       const src = getWorkspaceOrder();
       closeCopyPoModal();
       if (!canCopyPo(src)) return;
+      if (isTransferInvoiceChannel(src)) { alert("轉單通路不支援複製客戶訂單"); return; }
       const draft = buildCopiedDraft(src);
       poWizardSkipSession = true;
       poWizardSessionNew = false;
@@ -9333,8 +9339,9 @@
       "實體-迪卡儂": { region: "台灣(通路)", shipArea: "台灣", mode: "寄倉", acceptFlow: "買斷", monthlySettle: true, currency: "TWD", phone: "04-2258-0000", contact: "迪卡儂倉儲", email: "decathlon@example.com", address: "台中市西屯區台灣大道四段1018號", inWarehouse: "藍田倉", shipOutPoint: "藍田倉(專車)", taxId: "34567891" },
       "經銷商-絢綻國際企業社": { region: "台灣(經銷)", shipArea: "台灣", mode: "經銷", acceptFlow: "轉單", monthlySettle: true, currency: "TWD", phone: "03-392-1177", contact: "絢綻業務", email: "dealer1@example.com", address: "新北市新莊區中正路567號3樓", inWarehouse: "正光廊-營運部主管", shipOutPoint: "藍田倉(訂單自取)", taxId: "55667788" },
       "經銷商-學生營養股份有限公司": { region: "台灣(經銷)", shipArea: "台灣", mode: "經銷", acceptFlow: "轉單", monthlySettle: true, currency: "TWD", phone: "07-333-2211", contact: "學生營養窗口", email: "dealer2@example.com", address: "高雄市前鎮區成功二路88號", inWarehouse: "藍田倉", shipOutPoint: "藍田倉(專車)", taxId: "66778899" },
-      "線上-轉單": { region: "台灣(通路)", shipArea: "台灣", mode: "轉單", acceptFlow: "轉單", monthlySettle: false, currency: "TWD", phone: "02-1111-2222", contact: "線上客服", email: "online@example.com", address: "新北市五股區成泰路一段100號 藍田倉", inWarehouse: "藍田倉", shipOutPoint: "藍田倉(黑貓)", taxId: "45678912" },
-      "線上-蝦皮商城": { region: "台灣(通路)", shipArea: "台灣", mode: "轉單", acceptFlow: "轉單", monthlySettle: false, currency: "TWD", phone: "02-3333-4444", contact: "蝦皮窗口", email: "shopee@example.com", address: "新北市五股區成泰路一段100號 藍田倉", inWarehouse: "藍田倉", shipOutPoint: "藍田倉(宅配通)", taxId: "56789123" },
+      "線上-轉單": { recipientInvoiceMode: "system", region: "台灣(通路)", shipArea: "台灣", mode: "轉單", acceptFlow: "轉單", monthlySettle: false, currency: "TWD", phone: "02-1111-2222", contact: "線上客服", email: "online@example.com", address: "新北市五股區成泰路一段100號 藍田倉", inWarehouse: "藍田倉", shipOutPoint: "藍田倉(黑貓)", taxId: "45678912" },
+      "線上-蝦皮商城": { recipientInvoiceMode: "platform", region: "台灣(通路)", shipArea: "台灣", mode: "轉單", acceptFlow: "轉單", monthlySettle: false, currency: "TWD", phone: "02-3333-4444", contact: "蝦皮窗口", email: "shopee@example.com", address: "新北市五股區成泰路一段100號 藍田倉", inWarehouse: "藍田倉", shipOutPoint: "藍田倉(宅配通)", taxId: "56789123" },
+      "線上-好事多": { recipientInvoiceMode: "platform", region: "台灣(通路)", shipArea: "台灣", mode: "轉單", acceptFlow: "轉單", monthlySettle: false, currency: "TWD", contact: "好事多測試窗口", email: "costco-demo@example.com", address: "測試物流地址", inWarehouse: "藍田倉", shipOutPoint: "藍田倉(宅配通)" },
       "跨境- Cool Cool Trading": { region: "境外", shipArea: "香港", mode: "跨境", acceptFlow: "買斷", monthlySettle: false, currency: "USD", phone: "+852-1234-5678", contact: "Cool Cool Ops", email: "coolcool@example.com", address: "Unit 12, 8/F, Kowloon Bay Trade Centre, Hong Kong", inWarehouse: "藍田倉", shipOutPoint: "藍雀物流股份有限公司(訂單自取)", taxId: "HK-99887766" },
       "跨境-Sheng Siong": { region: "境外", shipArea: "新加坡", mode: "跨境", acceptFlow: "買斷", monthlySettle: false, currency: "USD", phone: "+6562698265", contact: "Jane Gwee Chee Chin", email: "gwee.cc@shengsiong.com.sg", address: "6 Mandai Link, Singapore 728652", inWarehouse: "藍田倉", shipOutPoint: "藍雀物流股份有限公司(訂單自取)", taxId: "SG-201234567" },
       "跨境-Aeon Japan": { region: "境外", shipArea: "日本", mode: "跨境", acceptFlow: "買斷", monthlySettle: false, currency: "USD", phone: "+81-3-1234-5678", contact: "Aeon Import Desk", email: "import@aeon-demo.jp", address: "1-5-1 Nakase, Mihama-ku, Chiba, Japan", inWarehouse: "藍田倉", shipOutPoint: "藍田倉(專車)", taxId: "JP-998877" },
@@ -9383,6 +9390,7 @@
         "經銷商-學生營養股份有限公司": [0, 2, 3, 5, 6, 8, 9, 11],
         "線上-轉單": [0, 1, 2, 6, 7, 8, 9, 10],
         "線上-蝦皮商城": [0, 1, 2, 3, 5, 7, 9, 11],
+        "線上-好事多": [0, 1, 2, 6, 7, 8, 9, 10],
         "跨境- Cool Cool Trading": [1, 3, 4, 6, 7, 8, 10, 11],
         "跨境-Sheng Siong": [0, 1, 2, 5, 7, 8, 9, 10],
         "跨境-Aeon Japan": [1, 3, 4, 6, 7, 9, 10, 11],
@@ -9439,7 +9447,7 @@
 
     const localChannelNames = ["實體-全聯", "實體-寶雅", "實體-迪卡儂", "實體-PW健身工廠", "百貨-新光三越"];
     const channelNamesByGroup = {
-      "台灣線上通路": ["線上-轉單", "線上-蝦皮商城"],
+      "台灣線上通路": ["線上-轉單", "線上-蝦皮商城", "線上-好事多"],
       "台灣本地通路": localChannelNames,
       "台灣線下通路": localChannelNames,
       "台灣實體百貨": ["實體-PW健身工廠", "百貨-新光三越"],
@@ -10457,8 +10465,59 @@
     }
 
     function isOnlineTransferPo(order) {
-      return !!order && (order.channelName === "線上-轉單"
+      return !!order && (order.channelName === "線上-轉單" || order.channelName === "線上-好事多"
         || (order.channelName === "線上-蝦皮商城" && order.fromShopeeTransfer === true));
+    }
+
+    function isTransferInvoiceChannel(order) {
+      return !!order && (isOnlineTransferPo(order) || (order.channelType === "台灣線上通路" && channelAcceptFlow(order.channelName) === "轉單"));
+    }
+    function recipientInvoiceMode(order) {
+      if (!isOnlineTransferPo(order)) return "";
+      return channelProfiles[order.channelName]?.recipientInvoiceMode || "";
+    }
+    function recipientInvoiceData(rec) {
+      return { invoiceType: rec?.invoiceType || "", carrierCode: rec?.carrierCode || "",
+        platformInvoiceNo: rec?.platformInvoiceNo || "", platformInvoiceDate: rec?.platformInvoiceDate || "" };
+    }
+    function recipientInvoiceError(order, rec) {
+      const mode = recipientInvoiceMode(order);
+      if (mode === "system") {
+        if (!["手機載具", "自然人憑證", "會員載具"].includes(rec.invoiceType)) return ["invoiceType", "請填寫［發票類型］"];
+        if (rec.invoiceType === "手機載具" && !/^\/[0-9A-Z.+-]{7}$/i.test(rec.carrierCode || "")) return ["carrierCode", "請輸入有效手機載具號碼（/ 加 7 碼）"];
+        if (rec.invoiceType === "自然人憑證" && !/^[A-Z]{2}\d{14}$/i.test(rec.carrierCode || "")) return ["carrierCode", "請輸入有效自然人憑證號碼（2 碼英文加 14 碼數字）"];
+      } else if (mode === "platform") {
+        if (!String(rec.platformInvoiceNo || "").trim()) return ["platformInvoiceNo", "請填寫［平台發票號碼］"];
+        if (!String(rec.platformInvoiceDate || "").trim()) return ["platformInvoiceDate", "請填寫［發票開立日期］"];
+      }
+      return null;
+    }
+    function costcoPrivacyDue(order, now = Date.now()) {
+      if (!order || order.channelName !== "線上-好事多" || order.status !== "已開立出貨單") return false;
+      const started = Date.parse(order.shipmentOpenedAt || "");
+      return Number.isFinite(started) && now - started >= 14 * 86400000;
+    }
+    function maskCostcoRecipient(rec) {
+      if (!rec) return;
+      for (const key of ["name", "zip", "address", "tel", "carrierCode"]) if (rec[key]) rec[key] = "********";
+    }
+    function applyCostcoPrivacyMask(order, now = Date.now()) {
+      if (!costcoPrivacyDue(order, now)) return false;
+      (order.recipients || []).forEach(maskCostcoRecipient);
+      maskCostcoRecipient(order.recipient);
+      for (const ship of rows.filter((r) => r.salesOrderNo === order.orderNo)) {
+        for (const key of ["recvName", "recvTel", "recvAddress", "carrierCode"]) if (ship[key]) ship[key] = "********";
+      }
+      return true;
+    }
+    function trackPoShipmentOpened(order, previousStatus) {
+      if (order.channelName !== "線上-好事多") return;
+      if (order.status === "已開立出貨單") {
+        if (previousStatus !== "已開立出貨單" || !order.shipmentOpenedAt) order.shipmentOpenedAt = new Date().toISOString();
+      } else {
+        delete order.shipmentOpenedAt;
+      }
+      applyCostcoPrivacyMask(order);
     }
 
     function emptyRecipient() {
@@ -10475,6 +10534,7 @@
         arriveDate: "",
         arriveTime: "",
         shipDate: "",
+        ...recipientInvoiceData(),
         items: [],
       };
     }
@@ -10725,6 +10785,7 @@
             itemKey: newRecvItemKey(groupId),
             child: ii > 0,
             arriveTime: rec.arriveTime || "",
+            ...recipientInvoiceData(rec),
             platform: rec.platform || "",
             platformOrderNo: rec.platformOrderNo || "",
             arriveDate: rec.arriveDate || "",
@@ -10955,15 +11016,18 @@
       if (page) page.classList.toggle("has-online-recv", show);
     }
 
+    function recvWorkspaceChannel() {
+      return getWorkspaceOrder()?.channelName || "線上-轉單";
+    }
     function recvSellableText(sku) {
       const key = normalizeSku(sku);
       if (!key) return "-";
-      const bound = channelBoundSkuMap("線上-轉單")[key.toLowerCase()];
+      const bound = channelBoundSkuMap(recvWorkspaceChannel())[key.toLowerCase()];
       if (!bound) return "-";
       if (bound.sellableQty != null && String(bound.sellableQty).trim() !== "") {
         return String(Number(bound.sellableQty) || 0);
       }
-      return String(virtualAllocOf("線上-轉單", bound.sku || key) || 0);
+      return String(virtualAllocOf(recvWorkspaceChannel(), bound.sku || key) || 0);
     }
 
     function recvSellableNumber(text) {
@@ -11112,6 +11176,26 @@
       return `<label class="recv-field${wide ? " is-wide" : ""}"><span>${escapeHtml(label)}</span>${control}</label>`;
     }
 
+    function recvInvoiceFieldsHtml(order, rec) {
+      const mode = recipientInvoiceMode(order);
+      if (mode === "system") {
+        const type = rec.invoiceType || "";
+        const carrier = type === "手機載具" || type === "自然人憑證";
+        return recvFieldHtml("發票類型 *", recvSelectHtml(["手機載具", "自然人憑證", "會員載具"], type, "invoiceType"))
+          + '<div data-recv-carrier-slot style="display:contents">' + (carrier ? recvCarrierInputHtml(type, rec.carrierCode) : "") + '</div>';
+      }
+      if (mode === "platform") {
+        return recvFieldHtml("平台發票號碼 *", '<input type="text" data-recv="platformInvoiceNo" value="' + escapeHtml(rec.platformInvoiceNo || "") + '" />')
+          + recvFieldHtml("發票開立日期 *", '<input type="date" data-recv="platformInvoiceDate" value="' + escapeHtml(rec.platformInvoiceDate || "") + '" />');
+      }
+      return "";
+    }
+
+    function recvCarrierInputHtml(type, value) {
+      const label = type === "手機載具" ? "手機載具號碼 *" : "自然人憑證號碼 *";
+      return recvFieldHtml(label, '<input type="text" data-recv="carrierCode" value="' + escapeHtml(value || "") + '" />');
+    }
+
     function recvBlockOuterHtml(row, rowsHtml, editable) {
       const gid = row.groupId || "";
       const head = `
@@ -11129,6 +11213,7 @@
           ${recvFieldHtml("地址", `<textarea data-recv="address" rows="1">${escapeHtml(row.address || "")}</textarea>`, true)}
           ${recvFieldHtml("電話", `<input type="text" data-recv="tel" maxlength="30" value="${escapeHtml(row.tel || "")}" />`)}
           ${recvFieldHtml("運送方式", recvSelectHtml(RECV_SHIP_OPTS, row.shipMethod || "", "shipMethod"))}
+          ${recvInvoiceFieldsHtml(getWorkspaceOrder(), row)}
         </div>`;
       const add = editable
         ? `<div class="recv-block-foot"><button type="button" class="recv-add-item" data-recv-act="add-item">新增商品明細列</button></div>`
@@ -11220,6 +11305,7 @@
     function fillRecipientForm(order) {
       const body = document.getElementById("editRecvBody");
       if (!body) return;
+      applyCostcoPrivacyMask(order);
       if (isOnlineTransferPo(order)) syncRecipientPlatformFromBuyer(order);
       const platform = buyerChannelNameOf(order) || (order && order.channelName) || "";
       let list = isOnlineTransferPo(order) ? recipientListOf(order) : [];
@@ -11320,6 +11406,10 @@
         tel: get("tel"),
         orderAmount: get("orderAmount"),
         shipMethod: get("shipMethod"),
+        invoiceType: get("invoiceType"),
+        carrierCode: get("carrierCode"),
+        platformInvoiceNo: get("platformInvoiceNo"),
+        platformInvoiceDate: get("platformInvoiceDate"),
         remark: clipPoRemark(get("remark")),
       };
     }
@@ -11353,7 +11443,7 @@
 
     function readExchangeItemsFromBlock(block) {
       if (!block) return [];
-      const bound = channelBoundSkuMap("線上-轉單");
+      const bound = channelBoundSkuMap(recvWorkspaceChannel());
       return Array.from(block.querySelectorAll("tr[data-ex-row]")).map((tr) => {
         const get = (field) => {
           const el = tr.querySelector(`[data-recv-ex="${field}"]`);
@@ -11391,7 +11481,7 @@
           groupOrder.push(gid);
         }
         const item = readRecvItemFromTr(tr);
-        const catalog = channelBoundSkuMap("線上-轉單")[String(item.sku || "").toLowerCase()];
+        const catalog = channelBoundSkuMap(recvWorkspaceChannel())[String(item.sku || "").toLowerCase()];
         if (catalog) {
           if (!item.name) item.name = catalog.name || "";
           if (!item.unit) item.unit = catalog.unit || "";
@@ -11743,7 +11833,7 @@
           if (!silent) alert(ep + "請填寫 SKU");
           return null;
         }
-        const exBound = channelBoundSkuMap("線上-轉單")[String(ex.sku).toLowerCase()];
+        const exBound = channelBoundSkuMap(recvWorkspaceChannel())[String(ex.sku).toLowerCase()];
         if (!exBound) {
           if (!silent) {
             alert(ep + `SKU「${ex.sku}」未綁定線上-轉單通路商品`);
@@ -11761,7 +11851,7 @@
         }
       }
       return usable.map((ex) => {
-        const cat = channelBoundSkuMap("線上-轉單")[String(ex.sku).toLowerCase()];
+        const cat = channelBoundSkuMap(recvWorkspaceChannel())[String(ex.sku).toLowerCase()];
         return {
           ...ex,
           name: ex.name || (cat && cat.name) || "",
@@ -11804,6 +11894,12 @@
       for (let i = 0; i < list.length; i++) {
         const rec = list[i];
         const prefix = list.length > 1 ? `訂單內容第 ${i + 1} 筆：` : "";
+        const invoiceError = recipientInvoiceError(order, rec);
+        if (invoiceError) {
+          alert(prefix + invoiceError[1]);
+          focusRecvOrWizard(i, invoiceError[0]);
+          return false;
+        }
         if (!rec.platformOrderNo) {
           alert(prefix + "請輸入平台訂單編號");
           focusRecvOrWizard(i, "platformOrderNo");
@@ -11853,7 +11949,7 @@
             focusRecvOrWizard(i, "sku");
             return false;
           }
-          const bound = channelBoundSkuMap("線上-轉單")[String(it.sku).toLowerCase()];
+          const bound = channelBoundSkuMap(recvWorkspaceChannel())[String(it.sku).toLowerCase()];
           if (!bound) {
             alert(ip + `SKU「${it.sku}」未綁定線上-轉單通路商品`);
             focusRecvOrWizard(i, "sku");
@@ -11891,8 +11987,8 @@
     function recvSupplyQuote(sku) {
       const order = getWorkspaceOrder();
       const mode = orderTaxModeOf(order);
-      ensureChannelSupply("線上-轉單");
-      const live = channelProductPriceOf("線上-轉單", sku);
+      ensureChannelSupply(recvWorkspaceChannel());
+      const live = channelProductPriceOf(recvWorkspaceChannel(), sku);
       const n = mode === "untaxed" ? Number(live.untaxed) : Number(live.taxed);
       if (Number.isFinite(n) && n > 0) return n;
       const fallback = Number(live.quote);
@@ -11915,7 +12011,7 @@
     }
 
     function recvRecordIsBlank(rec) {
-      const filled = ["platformOrderNo", "name", "zip", "address", "tel", "shipMethod", "arriveDate", "shipDate", "remark"]
+      const filled = ["platformOrderNo", "name", "zip", "address", "tel", "shipMethod", "arriveDate", "shipDate", "remark", "invoiceType", "carrierCode", "platformInvoiceNo", "platformInvoiceDate"]
         .some((key) => String((rec && rec[key]) || "").trim());
       const items = (rec && rec.items || []).some((it) =>
         normalizeSku(it && it.sku)
@@ -11969,7 +12065,7 @@
       if (!tr) return;
       const sku = normalizeSku(rawSku);
       if (!sku) return;
-      const bound = channelBoundSkuMap("線上-轉單")[sku.toLowerCase()];
+      const bound = channelBoundSkuMap(recvWorkspaceChannel())[sku.toLowerCase()];
       if (!bound) return;
       if (normalizeSku(bound.sku).toLowerCase() !== sku.toLowerCase()) return;
       applyRecvSkuPick(tr, bound, !!isExchange);
@@ -12043,7 +12139,7 @@
         hideRecvSkuHits(tr);
         return;
       }
-      const hits = channelPickCatalog("線上-轉單").filter((row) => {
+      const hits = channelPickCatalog(recvWorkspaceChannel()).filter((row) => {
         const sku = String(row.sku || "").toLowerCase();
         const name = String(row.name || "").toLowerCase();
         return sku.includes(q) || name.includes(q);
@@ -12158,10 +12254,15 @@
       body.addEventListener("change", (e) => {
         if (orderFormMode === "view" && !isExchangeLockMode(getWorkspaceOrder())) return;
         const el = e.target;
+        if (el.getAttribute("data-recv") === "invoiceType") {
+          const slot = el.closest(".recv-block")?.querySelector("[data-recv-carrier-slot]");
+          if (slot) slot.innerHTML = ["手機載具", "自然人憑證"].includes(el.value) ? recvCarrierInputHtml(el.value, "") : "";
+          return;
+        }
         const exField = el.getAttribute("data-recv-ex");
         if (exField === "sku") {
           const exTr = el.closest("tr[data-ex-row]");
-          const bound = channelBoundSkuMap("線上-轉單")[normalizeSku(el.value).toLowerCase()];
+          const bound = channelBoundSkuMap(recvWorkspaceChannel())[normalizeSku(el.value).toLowerCase()];
           if (bound) applyRecvSkuPick(exTr, bound, true);
           else {
             const nameEl = exTr && exTr.querySelector('[data-recv-ex="itemName"]');
@@ -12196,7 +12297,7 @@
           if (expEl && fromBatch) expEl.value = fromBatch;
         }
         if (field === "sku" && !tr.classList.contains("is-exchanged")) {
-          const bound = channelBoundSkuMap("線上-轉單")[normalizeSku(el.value).toLowerCase()];
+          const bound = channelBoundSkuMap(recvWorkspaceChannel())[normalizeSku(el.value).toLowerCase()];
           if (bound) applyRecvSkuPick(tr, bound, false);
           else {
             const nameEl = tr.querySelector('[data-recv="itemName"]');
@@ -12221,7 +12322,7 @@
           const exTr = pickBtn.closest("tr[data-ex-row]");
           const itemTr = pickBtn.closest("tr.recv-item-row");
           const sku = pickBtn.getAttribute("data-recv-sku-pick");
-          const bound = channelBoundSkuMap("線上-轉單")[normalizeSku(sku).toLowerCase()];
+          const bound = channelBoundSkuMap(recvWorkspaceChannel())[normalizeSku(sku).toLowerCase()];
           if (exTr && bound) applyRecvSkuPick(exTr, bound, true);
           else if (itemTr && bound && !itemTr.classList.contains("is-exchanged")) applyRecvSkuPick(itemTr, bound, false);
           return;
@@ -14183,6 +14284,7 @@
         arriveDate: cfg.arriveDate || "",
         arriveTime: cfg.arriveTime || "",
         shipDate: cfg.shipDate || "",
+        ...recipientInvoiceData(cfg),
         items: (cfg.items || []).map((item) => ({ ...item })),
       };
     }
@@ -17781,7 +17883,9 @@
       closeConfirmCompleteModal();
       order.closedBySupervisor = true;
       order.completeNote = note.slice(0, 40);
+      const previousStatus = order.status;
       order.status = "已開立出貨單";
+      trackPoShipmentOpened(order, previousStatus);
       persistDemoData();
       renderSalesTable(getSalesFiltered());
       fillOrderEdit(order, "view");
@@ -18367,7 +18471,8 @@
             order.channelType = "台灣本地通路";
           }
         }
-        if (name === "線上-轉單") {
+        if (name === "線上-蝦皮商城") order.fromShopeeTransfer = true;
+        if (isOnlineTransferPo(order)) {
           if (!order.recipient) order.recipient = emptyRecipient();
           syncRecipientPlatformFromBuyer(order);
         } else {
@@ -18681,6 +18786,8 @@
       if (tel) tel.value = "";
       if (address) address.value = "";
       if (remark) remark.value = "";
+      const invoiceEl = document.getElementById("poShipRecipientInvoice");
+      if (invoiceEl) invoiceEl.innerHTML = "";
     }
 
     function fillOnlineShipFieldsFromOrder(order) {
@@ -18691,6 +18798,8 @@
       document.getElementById("poShipRecvAddress").value = rec.address || "";
       document.getElementById("poShipRecvRemark").value = rec.remark || "";
       if (rec.shipMethod) document.getElementById("poShipMethod").value = rec.shipMethod;
+      const invoiceEl = document.getElementById("poShipRecipientInvoice");
+      if (invoiceEl) invoiceEl.innerHTML = invoiceSummaryRows(recipientInvoiceMode(order), rec);
     }
 
     function clearPoShipCreateFields() {
@@ -18729,8 +18838,15 @@
     }
 
     function canMergeCustomerShipment(order) {
-      return !isOnlineTransferPo(order)
-        && (order.channelType !== "台灣線上通路" || channelAcceptFlow(order.channelName) !== "轉單");
+      return !!order && !isOnlineShipmentPo(order) && ["台灣本地通路", "台灣線下通路", "台灣實體百貨"].includes(order.channelType);
+    }
+
+    function customerShipmentAddress(order) {
+      return String(order?.shippingAddress || order?.address || "").trim();
+    }
+    function sameCustomerShipmentAddress(a, b) {
+      const address = customerShipmentAddress(a);
+      return !!address && address === customerShipmentAddress(b);
     }
 
     function shipmentLease(orderNo) {
@@ -18790,7 +18906,7 @@
       if (!primary?.channelName) return [];
       return salesOrders.filter((order) =>
         order.orderNo !== primary.orderNo && order.channelName === primary.channelName
-        && canMergeCustomerShipment(order) && canStartCustomerShipment(order, picker.owner)
+        && canMergeCustomerShipment(order) && sameCustomerShipmentAddress(primary, order) && canStartCustomerShipment(order, picker.owner)
       ).sort((a, b) => b.orderNo.localeCompare(a.orderNo));
     }
 
@@ -18876,6 +18992,7 @@
         const orderNos = [picker.origin, ...(picker.merge ? picker.selected : [])];
         let sources = orderNos.map((no) => salesOrders.find((order) => order.orderNo === no));
         const eligible = (order) => order && order.channelName === sources[0]?.channelName
+          && (!picker.merge || (canMergeCustomerShipment(order) && sameCustomerShipmentAddress(sources[0], order)))
           && canStartCustomerShipment(order, picker.owner) && shipmentLease(order.orderNo)?.owner === picker.owner;
         if (!sources.every(eligible)) {
           alert("選取的客戶訂單已無法新增出貨單，請重新選擇");
@@ -19088,6 +19205,7 @@
           recvTel: rec.tel || "",
           recvAddress: rec.address || "",
           recvRemark: rec.remark || "",
+          ...recipientInvoiceData(rec),
           submittedAt: "",
         },
       };
@@ -19716,6 +19834,7 @@
       if (sourceNos.some((no) => {
         const source = sources.get(no);
         return source?.channelName !== order.channelName || !canStartCustomerShipment(source, owner)
+          || (sourceNos.length > 1 && (!canMergeCustomerShipment(source) || !sameCustomerShipmentAddress(order, source)))
           || (shipmentDraft && shipmentLease(no)?.owner !== owner);
       })) {
         alert("來源訂單已無法新增出貨單，請重新選擇");
@@ -19857,6 +19976,12 @@
       setText("shipViewChannelOutPoint", snap.shipChannelOutPoint);
     }
 
+    function invoiceSummaryRows(mode, rec) {
+      const fields = mode === "system" ? [["發票類型", rec.invoiceType], ...(rec.carrierCode ? [["載具號碼", rec.carrierCode]] : [])]
+        : mode === "platform" ? [["平台發票號碼", rec.platformInvoiceNo], ["發票開立日期", rec.platformInvoiceDate]] : [];
+      return fields.map(([label, value]) => '<div class="form-row"><label>' + escapeHtml(label) + '</label><div class="form-ctrl"><span class="ship-view-val">' + escapeHtml(value || "—") + '</span></div></div>').join("");
+    }
+
     function renderShipRecipientView(ship) {
       const setText = (id, value) => {
         const el = document.getElementById(id);
@@ -19868,6 +19993,8 @@
       setText("shipViewRecvTel", ship.recvTel || "");
       setText("shipViewRecvAddress", ship.recvAddress || "");
       setText("shipViewRecvRemark", ship.recvRemark || "");
+      const invoiceEl = document.getElementById("shipViewRecipientInvoice");
+      if (invoiceEl) invoiceEl.innerHTML = invoiceSummaryRows(channelProfiles[ship.channel]?.recipientInvoiceMode, ship);
     }
 
     let shipAcceptDraft = null; // { orderId, readonly, lines: [...] }
@@ -19953,12 +20080,36 @@
       const shortageQty = virtualAllocOf("線上-蝦皮商城", "UM-2108") + 1;
       const shortageItem = channelBoundSkuMap("線上-蝦皮商城")["um-2108"];
       importDemoShopeeOrder("SO20261203001", "2026-12-03 09:00:00", {
-        ...recipient, platformOrderNo: "SHP-DEMO-1203-A", items: [vitamins],
+        ...recipient, platformOrderNo: "SHP-DEMO-1203-A", platformInvoiceNo: "DE12030001", platformInvoiceDate: "2026-12-03", items: [vitamins],
       });
       importDemoShopeeOrder("SO20261203002", "2026-12-03 09:05:00", {
-        ...recipient, platformOrderNo: "SHP-DEMO-1203-B",
+        ...recipient, platformOrderNo: "SHP-DEMO-1203-B", platformInvoiceNo: "DE12030002", platformInvoiceDate: "2026-12-03",
         items: [vitamins, transferLine("UM-2108", shortageItem?.name || "UM-2108", shortageQty, "盒", "", 12)],
       });
+    }
+
+    function seedCostcoPrivacyDemo() {
+      const channelName = "線上-好事多";
+      for (const [index, days] of [[1, 15], [2, 2]]) {
+        const orderNo = "SO2026123198" + index;
+        if (salesOrders.some((order) => order.orderNo === orderNo)) continue;
+        const created = new Date(Date.now() - days * 86400000);
+        const stamp = created.toISOString().slice(0, 19).replace("T", " ");
+        const rec = { platformOrderNo: "COSTCO-DEMO-" + index, name: "測試消費者" + index, zip: "100",
+          address: "測試市示範路" + index + "號", tel: "090000000" + index, shipMethod: "宅配通",
+          platformInvoiceNo: "DE1234567" + index, platformInvoiceDate: stamp.slice(0, 10),
+          items: [transferLine("UM-1001", "綜合維他命軟糖 60顆", 1, "盒", "", 12)] };
+        const order = extraTransferPo({ orderNo, channelName, status: "未開立出貨單", operator: "demo.user", createdAt: stamp, recipients: [rec] });
+        salesOrders.unshift(order);
+        const result = buildOnlineShipForRecipient(order, order.recipients[0], { expectDate: stamp });
+        if (result.ship) {
+          result.ship.created = stamp;
+          rows.unshift(result.ship);
+          syncPoStatusFromShips(order);
+          order.shipmentOpenedAt = created.toISOString();
+          applyCostcoPrivacyMask(order);
+        }
+      }
     }
 
     function seedOnlineAcceptanceDemo() {
@@ -28271,6 +28422,7 @@
     alignDemoSettlementShips();
     seedOnlineAcceptanceDemo();
     seedShopeeTransferDemo();
+    seedCostcoPrivacyDemo();
     normalizeNonOnlineShipStatuses();
     ensureSystemShipInvoices();
     hydrateFinanceDemoAmounts();
