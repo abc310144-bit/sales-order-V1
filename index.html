@@ -5407,6 +5407,17 @@
     </div>
   </div>
 
+  <div class="modal-mask hidden" id="onlineShipResultModal">
+    <div class="modal-card void-card" role="dialog" aria-labelledby="onlineShipResultTitle" style="width:min(680px,92vw)">
+      <div class="modal-head"><h2 id="onlineShipResultTitle">出貨單建立結果</h2><button type="button" class="modal-close" id="onlineShipResultClose" aria-label="關閉">×</button></div>
+      <div class="modal-body">
+        <p class="void-msg" id="onlineShipResultSummary"></p>
+        <ul id="onlineShipResultErrors" style="padding-left:20px;line-height:1.7;max-height:45vh;overflow:auto;color:#b42318"></ul>
+      </div>
+      <div class="modal-foot"><button type="button" class="btn btn-primary" id="onlineShipResultOk">確定</button></div>
+    </div>
+  </div>
+
   <div class="modal-mask hidden" id="confirmCompleteModal">
     <div class="modal-card void-card" role="dialog" aria-labelledby="confirmCompleteTitle">
       <div class="modal-head">
@@ -7172,6 +7183,27 @@
       document.getElementById("batchOnlineShipModal").classList.add("hidden");
     }
 
+    function showOnlineShipResult(created, errors) {
+      const summary = document.getElementById("onlineShipResultSummary");
+      summary.textContent = `成功建立 ${created.length} 張出貨單，${errors.length} 張建立失敗。`;
+      const list = document.getElementById("onlineShipResultErrors");
+      list.replaceChildren(...errors.map((message) => {
+        const li = document.createElement("li");
+        li.textContent = message;
+        return li;
+      }));
+      document.getElementById("onlineShipResultModal").classList.remove("hidden");
+      document.getElementById("onlineShipResultOk").focus();
+    }
+    function closeOnlineShipResult() {
+      document.getElementById("onlineShipResultModal").classList.add("hidden");
+    }
+    document.getElementById("onlineShipResultClose").addEventListener("click", closeOnlineShipResult);
+    document.getElementById("onlineShipResultOk").addEventListener("click", closeOnlineShipResult);
+    document.getElementById("onlineShipResultModal").addEventListener("click", (e) => {
+      if (e.target.id === "onlineShipResultModal") closeOnlineShipResult();
+    });
+
     function confirmBatchOnlineShip() {
       const nos = getSelectedBatchPoNos();
       if (!nos.length) {
@@ -7186,13 +7218,15 @@
       }
       const created = [];
       const errors = [];
+      const availableStock = new Map();
       nos.forEach((no) => {
         const order = salesOrders.find((item) => item.orderNo === no);
-        const result = buildOnlineShipFromPo(order, { shipMethod });
+        const result = buildOnlineShipFromPo(order, { shipMethod, availableStock });
         if (result.error) {
           errors.push(result.error);
           return;
         }
+        errors.push(...(result.errors || []));
         (result.ships || []).forEach((ship) => {
           rows.unshift(ship);
           created.push(ship.orderId);
@@ -7206,10 +7240,8 @@
       renderSalesTable(getSalesFiltered());
       if (created.length) {
         showPage("online-shipping");
-        alert(`已建立 ${created.length} 張線上出貨單` + (errors.length ? `\n部分失敗：\n${errors.join("\n")}` : ""));
-      } else {
-        alert(errors.length ? errors.join("\n") : "沒有建立任何出貨單");
       }
+      showOnlineShipResult(created, errors);
     }
 
     document.getElementById("batchOnlineShipClose").addEventListener("click", closeBatchOnlineShipModal);
@@ -19140,6 +19172,34 @@
       return [];
     }
 
+    // Prototype only: mimic the backend's atomic, per-recipient stock validation.
+    function transferStockKey(channel, sku) {
+      return JSON.stringify([channel, normalizeSku(sku).toLowerCase()]);
+    }
+    function reserveTransferRecipientStock(order, rec, items, availableStock) {
+      const demand = new Map();
+      for (const item of items) {
+        const key = transferStockKey(order.channelName, item.sku);
+        if (!demand.has(key)) demand.set(key, { sku: item.sku, qty: 0 });
+        demand.get(key).qty += Number(item.qty) || 0;
+      }
+      const short = [];
+      for (const [key, item] of demand) {
+        if (!availableStock.has(key)) {
+          const reserved = rows.filter((ship) => ship.transferStockReserved && ship.channel === order.channelName && ship.status !== "訂單取消")
+            .flatMap((ship) => ship.items || [])
+            .filter((line) => normalizeSku(line.sku).toLowerCase() === normalizeSku(item.sku).toLowerCase())
+            .reduce((sum, line) => sum + (Number(line.qty) || 0), 0);
+          availableStock.set(key, Math.max(0, virtualStockOf(order.channelName, item.sku) - reserved));
+        }
+        const available = availableStock.get(key);
+        if (item.qty > available) short.push(`SKU ${item.sku}（待出貨 ${item.qty}，當前可賣量 ${available}）`);
+      }
+      if (short.length) return `客戶訂單 ${order.orderNo}／平台訂單 ${rec.platformOrderNo || "—"}：當前可賣量不足，${short.join("、")}；該收件人未建立出貨單。`;
+      for (const [key, item] of demand) availableStock.set(key, availableStock.get(key) - item.qty);
+      return "";
+    }
+
     function buildOnlineShipForRecipient(order, rec, opts) {
       if (!order || !rec) return { error: "無法建立出貨單" };
       const shipMethod = String((opts && opts.shipMethod) || rec.shipMethod || "").trim();
@@ -19149,6 +19209,11 @@
         : sourceItemsForRecipient(order, rec)
       ).filter((item) => item.sku && (Number(item.qty) || 0) > 0);
       if (!sourceItems.length) return { error: `平台訂單 ${rec.platformOrderNo || ""} 無可出貨商品` };
+      const availableStock = opts?.availableStock;
+      if (availableStock) {
+        const error = reserveTransferRecipientStock(order, rec, sourceItems, availableStock);
+        if (error) return { error };
+      }
       const channel = order.channelName;
       const goods = sourceItems.map((item) => {
         const stock = virtualStockOf(channel, item.sku);
@@ -19206,6 +19271,7 @@
           recvAddress: rec.address || "",
           recvRemark: rec.remark || "",
           ...recipientInvoiceData(rec),
+          transferStockReserved: !!availableStock,
           submittedAt: "",
         },
       };
@@ -19225,8 +19291,9 @@
       }
       const created = [];
       const errors = [];
+      const availableStock = new Map();
       groups.forEach((group) => {
-        const result = buildOnlineShipForRecipient(order, group.rec, { ...(opts || {}), items: group.items });
+        const result = buildOnlineShipForRecipient(order, group.rec, { ...(opts || {}), items: group.items, availableStock });
         if (result.error) {
           errors.push(result.error);
           return;
@@ -19251,10 +19318,8 @@
         } else {
           renderOnlineShippingTable();
         }
-        alert(`已建立 ${created.length} 張線上出貨單` + (errors.length ? `\n部分失敗：\n${errors.join("\n")}` : ""));
-      } else {
-        alert(errors.length ? errors.join("\n") : "沒有建立任何出貨單");
       }
+      showOnlineShipResult(created, errors);
       return created;
     }
 
@@ -19265,12 +19330,14 @@
       const groups = remainingOnlineShipGroups(order);
       if (!groups.length) return { error: `所有商品皆已建立出貨單：${order.orderNo}` };
       const ships = [];
+      const errors = [];
+      const availableStock = opts?.availableStock || new Map();
       for (const group of groups) {
-        const result = buildOnlineShipForRecipient(order, group.rec, { ...(opts || {}), items: group.items });
-        if (result.error) return { error: result.error };
-        ships.push(result.ship);
+        const result = buildOnlineShipForRecipient(order, group.rec, { ...(opts || {}), items: group.items, availableStock });
+        if (result.error) errors.push(result.error);
+        else ships.push(result.ship);
       }
-      return { ships };
+      return { ships, errors };
     }
 
     function poShipFillPlan(order, sourceItems, availableStock) {
@@ -20086,6 +20153,26 @@
         ...recipient, platformOrderNo: "SHP-DEMO-1203-B", platformInvoiceNo: "DE12030002", platformInvoiceDate: "2026-12-03",
         items: [vitamins, transferLine("UM-2108", shortageItem?.name || "UM-2108", shortageQty, "盒", "", 12)],
       });
+    }
+
+    function seedManualTransferStockDemo() {
+      const stamp = "2026-12-31 15:30:00";
+      for (const [orderNo, count, prefix, shortSku, shortQty] of [
+        ["SO20261231991", 10, "STOCK-A", "UM-1001", 1],
+        ["SO20261231992", 2, "STOCK-B", "UM-2108", 6],
+      ]) {
+        if (salesOrders.some((order) => order.orderNo === orderNo)) continue;
+        const recipients = Array.from({ length: count }, (_, i) => {
+          const items = [transferLine("UM-1002", "膠原蛋白飲", 2, "盒", "", 12)];
+          if (i === count - 1) items.push(transferLine(shortSku, shortSku === "UM-1001" ? "綜合維他命軟糖 60顆" : "益生菌隨手包", shortQty, "盒", "", 12));
+          return {
+            platformOrderNo: prefix + "-" + String(i + 1).padStart(2, "0"),
+            name: "測試收件人 " + (i + 1), zip: "100", address: "測試市示範路" + (i + 1) + "號",
+            tel: "0900000000", shipMethod: "宅配通", invoiceType: "會員載具", items,
+          };
+        });
+        salesOrders.unshift(extraTransferPo({ orderNo, channelName: "線上-轉單", status: "未開立出貨單", operator: "demo.user", createdAt: stamp, recipients }));
+      }
     }
 
     function seedCostcoPrivacyDemo() {
@@ -28423,6 +28510,7 @@
     seedOnlineAcceptanceDemo();
     seedShopeeTransferDemo();
     seedCostcoPrivacyDemo();
+    seedManualTransferStockDemo();
     normalizeNonOnlineShipStatuses();
     ensureSystemShipInvoices();
     hydrateFinanceDemoAmounts();
